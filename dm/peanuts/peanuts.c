@@ -684,9 +684,14 @@ static int rt_scan_root(const char *root, uint64_t want, int allow_old, char *di
         char manifest[768]; snprintf(manifest, sizeof manifest, "%s/%s/dualscreen/manifest.json", root, e->d_name);
         FILE *f = fopen(manifest, "r");
         if (!f) continue;
-        char head[4096] = {0}; size_t got = fread(head, 1, sizeof head - 1, f); fclose(f); (void)got;
+        // The whole manifest (up to 64 KiB), not its first 4 KiB: a title_id after a long field was read as absent. A manifest with no title_id at all is not for another
+        // title: it is accepted as the running one's; a title_id that differs is still passed over
+        char *head = calloc(1, 65536 + 1); size_t got = head ? fread(head, 1, 65536, f) : 0; fclose(f); (void)got;
+        if (!head) continue;
         uint64_t t = 0; const char *ts = strstr(head, "\"title_id\"");
         if (ts) { ts = strchr(ts + 10, '"'); if (ts) t = strtoull(ts + 1, NULL, 16); }
+        else t = want;
+        free(head);
         if (want && t != want) { __android_log_print(ANDROID_LOG_INFO, "peanuts", "companion package %s/%s is for title %016" PRIx64 ", not %016" PRIx64 ": passed over", root, e->d_name, t, want); continue; }
         *title = t;
         snprintf(dir, n, "%s/%s", root, e->d_name);
