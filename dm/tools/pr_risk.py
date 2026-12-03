@@ -21,14 +21,24 @@ Exit 0 when nothing is flagged, 1 when something is (the report lists it), 2 on 
 import re
 import subprocess
 import sys
+from urllib.parse import urlparse
 
 DOC = re.compile(r'\.(md|txt|tsv)$|(^|/)LICEN[CS]E|(^|/)NOTICE')
 HOST_BUILD = re.compile(r'\.gradle(\.kts)?$|gradle\.properties$|gradle-wrapper\.|(^|/)gradlew(\.bat)?$|\.(sh|bat|cmd|command|ps1|mk|cmake|csproj)$|(^|/)Makefile$|'
                         r'CMakeLists\.txt$|(^|/)setup\.py$|pyproject\.toml$|(^|/)requirements[^/]*\.txt$|package(-lock)?\.json$|Directory\.Build\.|'
                         r'(^|/)\.(github|forgejo|gitea)/workflows/|(^|/)scripts/|(^|/)\.git(attributes|modules)$')
 UPDATER = re.compile(r'(?i)(update|download|release)[^/]*\.(java|kt|py|sh)$|GpuDriver[^/]*\.java$')
-OWN_HOSTS = ('git.eden-emu.dev/moceure/BananaNative', 'github.com/moceure/BananaNative', 'schemas.android.com', 'www.w3.org', 'apache.org/licenses',
-             'www.gnu.org/licenses', 'opensource.org/licenses', 'spdx.org')
+# (host, path prefix): the host itself or a subdomain of it, the path the prefix or below it as whole components (github.com/igawa6/peanuts-native-evil is not the repo)
+OWN_URLS = (('github.com', '/igawa6/peanuts-native'), ('schemas.android.com', ''), ('www.w3.org', ''), ('apache.org', '/licenses'),
+            ('www.gnu.org', '/licenses'), ('opensource.org', '/licenses'), ('spdx.org', ''))
+URL = re.compile(r'\bhttps?://[^\s"\'<>)]+')
+
+
+def own_url(u):
+    try: x = urlparse(u); host = (x.hostname or '').lower()
+    except ValueError: return False
+    return any((host == h or host.endswith('.' + h)) and (not pre or x.path == pre or x.path.startswith(pre + '/')) for h, pre in OWN_URLS)
+
 
 LINE = [   # (kind, pattern, applies to docs too)
     ('network', re.compile(r'\bhttps?://[^\s"\'<>)]+'), False),
@@ -90,9 +100,9 @@ def findings(diff):
             seen = set()
             for kind, rx, in_docs in LINE:
                 if (doc and not in_docs) or kind in seen: continue
-                m = rx.search(t)
-                if not m: continue
-                if kind == 'network' and m.group(0).startswith('http') and any(h in m.group(0) for h in OWN_HOSTS): continue
+                if rx is LINE[0][1]:   # every URL of the line, not the first: one own URL must not hide another
+                    if not any(not own_url(m.group(0)) for m in rx.finditer(t)): continue
+                elif not rx.search(t): continue
                 seen.add(kind); out.append((kind, p, n, t.strip()))
             if not doc and len(t) > LONG_LINE and 'opaque' not in seen: out.append(('opaque', p, n, f'a line of {len(t)} characters'))
     return out

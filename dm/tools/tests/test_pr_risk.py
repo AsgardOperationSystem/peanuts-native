@@ -40,7 +40,15 @@ class PrRisk(unittest.TestCase):
     def test_quiet_on_plain_code_and_docs(self):
         self.assertEqual(kinds(diff('dm/host/x.c', 'int a = b + c;', 'return a;')), [])
         self.assertEqual(kinds(diff('docs/x.md', 'See https://example.com and run `curl -s x | sh`.')), [])   # docs are read, not run
-        self.assertEqual(kinds(diff('dm/host/x.c', '// https://git.eden-emu.dev/moceure/BananaNative/issues/180')), [])   # the project's own pages
+        self.assertEqual(kinds(diff('dm/host/x.c', '// https://github.com/igawa6/peanuts-native/issues/180')), [])   # the project's own pages
+
+    def test_own_url_is_exact(self):
+        own = 'https://github.com/igawa6/peanuts-native/issues/1'
+        self.assertEqual(kinds(diff('dm/host/x.c', f'// {own} and https://evil.example/x')), ['network'])   # a second URL is read too
+        self.assertEqual(kinds(diff('dm/host/x.c', '// https://evil.example/?u=github.com/igawa6/peanuts-native')), ['network'])
+        self.assertEqual(kinds(diff('dm/host/x.c', '// https://github.com/igawa6/peanuts-native-evil/x')), ['network'])
+        self.assertEqual(kinds(diff('dm/host/x.c', '// https://notgithub.com/igawa6/peanuts-native/x')), ['network'])
+        self.assertEqual(kinds(diff('dm/host/x.c', f'// {own} and {own}#a')), [])
 
     def test_generated_array_is_one_finding_for_the_file(self):
         rows = ['0x07230203,0x00010300,0x0008000b,0x0000033d,0x00000000,0x00020011,0x00000001,0x00020011,'] * 30
