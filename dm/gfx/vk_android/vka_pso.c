@@ -282,6 +282,7 @@ static int pc_write_atomic(const char *path, const char *tmp, const void *data, 
     FILE *f = data ? fopen(tmp, "wb") : NULL;
     if (f) {
         int ok = fwrite(data, 1, len, f) == len;
+        if (ok && len <= (4u << 20)) ok = !fflush(f) && !fsync(fileno(f));   // (a small file: the saved lists and tables must survive a power cut; the 17 MB cache is not worth the wait)
         if (fclose(f)) ok = 0;
         if (ok && !rename(tmp, path)) return 1;
     }
@@ -2027,7 +2028,12 @@ static void pcl_save(int force) {
     free(d);
 }
 // The shader parts of one program, compiled into the driver's cache (or found there). 1 = made; 0 = not a program of this kind (a missing shader, mesh, compute) or refused
+// A record read from a file (the learned list, the profile's programs) is data of another run: its state bytes go to Vulkan create-infos, so refuse values no draw makes
+static int prec_ok(const prec *r) {
+    return r->alpha_func <= 8 && r->poly_mode <= 2 && r->a2c <= 1 && r->depth_clamp <= 1 && (r->samples <= 2 || r->samples == 4 || r->samples == 8);
+}
 static int prog_parts(const prec *r) {
+    if (!prec_ok(r)) { VRED_ONCE("program record with a state out of range (alpha func %u, polygon mode %u, a2c %u, depth clamp %u, samples %u): not made", r->alpha_func, r->poly_mode, r->a2c, r->depth_clamp, r->samples); return 0; }
     vka_shader *sh[VKA_NSTAGE] = {0}; vka_layout lay;
     if (!r->n || r->n > 6 || !vka_shaders_by_keys(r->md, r->n, sh) || !sh[0] || sh[5] || sh[6] || sh[7]) return 0;
     if (!vka_layout_of(sh, 0, &lay)) return 0;
