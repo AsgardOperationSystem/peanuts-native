@@ -8,3 +8,9 @@
 
 # The key every remote APK trusts a kits release with (peanuts/docs/BUILD-KITS.md, Signing)
 /peanuts/kits/signing-key.pub @igawa6 @davdxpx
+
+# What builds and signs the kits release, and the workflows that run on the maintainers' token (build.gradle stays open: contributors edit it often)
+/android/app/src/main/java/dev/peanuts/build/Kits.java @igawa6 @davdxpx
+/peanuts/scripts/kits.py @igawa6 @davdxpx
+/peanuts/scripts/release-kits.sh @igawa6 @davdxpx
+/.github/workflows/ @igawa6 @davdxpx

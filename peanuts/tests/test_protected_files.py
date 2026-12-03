@@ -72,7 +72,8 @@ class ProtectedFiles(unittest.TestCase):
         self.assertEqual(self.guard('carol', ['x'], files=3001), (1, ''))
 
     def test_this_repository(self):
-        names = ['peanuts/kits/signing-key.pub', '.github/CODEOWNERS', '.github/workflows/protected-files.yml']
+        names = ['peanuts/kits/signing-key.pub', '.github/CODEOWNERS', '.github/workflows/protected-files.yml',
+                 'android/app/src/main/java/dev/peanuts/build/Kits.java', 'peanuts/scripts/kits.py', 'peanuts/scripts/release-kits.sh', '.github/workflows/peanuts.yml']
         for name in names:
             self.assertEqual(self.guard('someone', [name], rules=OWNERS)[0], 1, name)
         for who in ('igawa6', 'davdxpx'):
