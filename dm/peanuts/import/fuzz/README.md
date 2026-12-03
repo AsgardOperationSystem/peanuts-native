@@ -1,0 +1,1 @@
+libFuzzer harnesses for the importer's parsers (zip, containers/NCA/NCZ), no game data or real keys: `CC=clang cmake -S dm/peanuts/import -B build -DNXIMPORT_FUZZ=ON && cmake --build build`, then `build/fuzz_zip -max_total_time=60 [corpus]` (also `fuzz_nca`); the nightly run is .github/workflows/fuzz.yml.

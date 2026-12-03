@@ -64,3 +64,41 @@ jobs:
             findings
             logs
           retention-days: 30
+
+  fuzz-importer:
+    name: Fuzz the importer's C parsers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the libFuzzer harnesses (clang, address + undefined)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q clang zlib1g-dev
+          CC=clang cmake -S dm/peanuts/import -B build-fuzz -DNXIMPORT_FUZZ=ON
+          cmake --build build-fuzz -j"$(nproc)" --target fuzz_zip fuzz_nca
+          python3 dm/peanuts/import/fuzz/make_seeds.py seeds
+      - name: Run each target
+        env:
+          SECONDS_EACH: ${{ github.event.inputs.seconds || '60' }}
+        run: |
+          mkdir -p findings logs
+          failed=0
+          for t in zip nca; do
+            mkdir -p "corpus/$t"
+            echo "::group::fuzz_$t"
+            build-fuzz/fuzz_$t -max_total_time="$SECONDS_EACH" -artifact_prefix="findings/$t-" "corpus/$t" "seeds/$t" 2>&1 | tee "logs/$t.log" && rc=0 || rc=1   # pipefail: the target's status
+            echo "::endgroup::"
+            grep -E '^Done [0-9]+ runs' "logs/$t.log" | sed "s/^/$t: /" >> "$GITHUB_STEP_SUMMARY" || true
+            if [ "$rc" != 0 ]; then echo "::error::fuzz_$t found a crash or hang (see the fuzz-importer-findings artifact)"; failed=1; fi
+          done
+          exit $failed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-importer-findings
+          path: |
+            findings
+            logs
+          retention-days: 30

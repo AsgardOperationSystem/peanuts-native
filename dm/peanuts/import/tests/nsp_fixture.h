@@ -405,7 +405,7 @@ static void fx_game(const FxKeys *k, const char *dir, const char *tag, uint64_t 
     fx_hash_sec(S);   // before the copy below: the update's runs of the base are of its bytes as stored
     }
     FxBuf bbody = S->body;   // the base section as stored (kept: the update's shared files are runs of it)
-    { uint8_t *keep = malloc(bbody.n); memcpy(keep, bbody.p, bbody.n); bbody.p = keep; }
+    { uint8_t *keep = malloc(bbody.n ? bbody.n : 1); if (bbody.n) memcpy(keep, bbody.p, bbody.n); bbody.p = keep; }   // no RomFS: bbody is empty (memcpy from NULL is UB)
     fx_title(k, g->base, tid, tid, 0, 0, &bn, 0, 0, xci);
     // the update: a quarter of the base's files gone, a quarter changed, the others as they were, and new ones. A file as it was is a run of the base's
     // section when that is plain; over a compressed base the shared runs are files made of the base's stored bytes
