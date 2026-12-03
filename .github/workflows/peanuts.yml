@@ -40,6 +40,8 @@ jobs:
         run: |
           fail=0
           for t in peanuts/tests/test_*.py; do
+            # PEANUTS: a test file without a __main__ block runs nothing under `python "$t"` and passes: fail it
+            grep -q '__main__' "$t" || { echo "::error file=$t::no __main__ block, so this loop would run no test"; fail=1; }
             echo "::group::$t"
             python "$t" || fail=1
             echo "::endgroup::"
@@ -51,6 +53,19 @@ jobs:
           cmake -S dm/peanuts/import -B "$RUNNER_TEMP/nximport" -DCMAKE_BUILD_TYPE=Release
           cmake --build "$RUNNER_TEMP/nximport" -j 4
           ctest --test-dir "$RUNNER_TEMP/nximport" --output-on-failure
+      # PEANUTS: the same tests again under AddressSanitizer and UBSan, in their own build dir; any report fails (no recover), leak checks are off
+      - name: Importer tests under ASan and UBSan
+        run: |
+          cmake -S dm/peanuts/import -B "$RUNNER_TEMP/nximport-asan" -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+          cmake --build "$RUNNER_TEMP/nximport-asan" -j 4
+          ASAN_OPTIONS=detect_leaks=0 ctest --test-dir "$RUNNER_TEMP/nximport-asan" --output-on-failure
+      # PEANUTS: the runtime's host tests (vfs_test, nup_test and the others); cmake, a C and C++ compiler, zlib and pthreads, which the runner has
+      - name: Runtime tests (dm/peanuts/rt, no game data)
+        run: |
+          cmake -S dm/peanuts/rt -B "$RUNNER_TEMP/rt" -DPEANUTS_RT_TEST=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/rt" -j 4
+          ctest --test-dir "$RUNNER_TEMP/rt" --output-on-failure
       - name: Profiles, runtime profile and runtime version
         run: |
           sh peanuts/scripts/check-profiles.sh
