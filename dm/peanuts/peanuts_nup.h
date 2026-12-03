@@ -3,8 +3,8 @@
 // DM_ROMFS names the running version's RomFS inside the container ("<game>.nup:update/<v>/romfs", ":base/romfs"); that package's RomFS is the
 // first layer. When the selector is not the base's, the container's base package (":base") is opened as a second layer under it: a path is looked
 // up in the update first, then in the base (an update package holds a full RomFS -- android/NUP.md -- so the base is only a safety net; a base
-// without a RomFS, as Pokopia's, is simply absent). Raw files are read with pread at their extent; zstd files are decompressed by nup_image.h when
-// opened and held until closed (its own cache). Every call is thread-safe (the runtime's asset workers read while its tick thread opens).
+// without a RomFS, as Pokopia's, is simply absent). Raw files are read with pread at their extent; zstd files are decompressed by nup_image.h on a
+// read and held only for that copy (its own cache keeps them up to its budget). Every call is thread-safe (the runtime's asset workers read while its tick thread opens).
 //
 // Linked into the Android host (android/host/CMakeLists.txt HOST_C) and into rt/test's nup_test on Linux (there with PN_NUP_HOST_TEST).
 #pragma once

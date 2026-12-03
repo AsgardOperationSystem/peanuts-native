@@ -18,7 +18,7 @@
 #include "peanuts_nsp.h"   // a dump spec (DM_ROMFS=nsp:...) is one layer: the image over the dumps, whose RomFS is whole (the update's patch over the base)
 
 enum { LAYERS = 2 };   // the spec's package, then the container's base
-typedef struct { romfs_img *m; const img_ent *e; const uint8_t *z; } handle_t;   // z: the decompressed bytes a zstd entry's open holds (nup_z_get), else NULL
+typedef struct { romfs_img *m; const img_ent *e; } handle_t;   // a zstd entry is decompressed per read (nup_z_get/nup_z_put around the copy), so an open handle pins nothing
 struct pn_nup {
     romfs_img *layer[LAYERS];
     int nlayers;
@@ -93,7 +93,6 @@ pn_nup *pn_nup_open_for(const char *spec, uint64_t title_id, const char *main_bu
 
 void pn_nup_close(pn_nup *n) {
     if (!n) return;
-    for (int i = 0; i < n->nh; i++) if (n->h[i].e && n->h[i].z) nup_z_put(n->h[i].m, n->h[i].e->a);
     for (int i = 0; i < n->nlayers; i++) romfs_image_close(n->layer[i]);
     free(n->h); pthread_mutex_destroy(&n->lock); free(n);
 }
@@ -112,19 +111,14 @@ int pn_nup_romfs_open(void *user, const char *path, uint64_t *size) {
         if (k < 0) continue;
         const img_ent *e = &m->e[k];
         if (!e->type) return -1;   // a directory (the lower layer cannot hold a file under a name the upper layer gives a directory)
-        const uint8_t *z = NULL;
-        if (e->flags & IMG_ENT_ZSTD) {
-            char why[200] = "";
-            if (!(z = nup_z_get(m, e->a, why, sizeof why))) { LOG("[RED] companion romfs %s: cannot decompress it from %s: %s", path, n->what, why); return -1; }
-        }
         pthread_mutex_lock(&n->lock);
         int h = -1;
         for (int i = 0; i < n->nh; i++) if (!n->h[i].e) { h = i; break; }
         if (h < 0) {
-            if (n->nh == n->cap) { int cap = n->cap ? n->cap * 2 : 64; handle_t *g = realloc(n->h, sizeof *g * (size_t)cap); if (!g) { pthread_mutex_unlock(&n->lock); if (z) nup_z_put(m, e->a); return -1; } n->h = g; n->cap = cap; }
+            if (n->nh == n->cap) { int cap = n->cap ? n->cap * 2 : 64; handle_t *g = realloc(n->h, sizeof *g * (size_t)cap); if (!g) { pthread_mutex_unlock(&n->lock); return -1; } n->h = g; n->cap = cap; }
             h = n->nh++;
         }
-        n->h[h].m = m; n->h[h].e = e; n->h[h].z = z;
+        n->h[h].m = m; n->h[h].e = e;
         pthread_mutex_unlock(&n->lock);
         if (size) *size = e->b;
         return h;
@@ -146,19 +140,33 @@ int64_t pn_nup_romfs_read(void *user, int handle, uint64_t off, void *buf, uint6
     if (off >= x.e->b) return 0;
     if (len > x.e->b - off) len = x.e->b - off;
     if (!len) return 0;
-    if (x.z) { memcpy(buf, x.z + off, (size_t)len); return (int64_t)len; }
+    if (x.e->flags & IMG_ENT_ZSTD) {   // held only for the copy: a handle left open (or leaked by the caller) never pins the decompressed file in the cache
+        char why[200] = ""; const uint8_t *z = nup_z_get(x.m, x.e->a, why, sizeof why);
+        if (!z) { static int once; if (!once) { once = 1; LOG("[RED] companion romfs: cannot decompress a file from the package: %s", why); } return -1; }
+        memcpy(buf, z + off, (size_t)len); nup_z_put(x.m, x.e->a);
+        return (int64_t)len;
+    }
     if (x.e->flags & IMG_ENT_NSP) return pn_nsp_read(x.m, x.e, off, buf, (size_t)len) ? (int64_t)len : -1;   // a file of the dumps: the section reader
     if (!romfs_image_read(x.m->fd, buf, (size_t)len, (off_t)(x.e->a + off))) return -1;
     return (int64_t)len;
 }
 
 void pn_nup_romfs_close(void *user, int handle) {
-    pn_nup *n = user; handle_t x = {0};
+    pn_nup *n = user;
     pthread_mutex_lock(&n->lock);
-    if (handle >= 0 && handle < n->nh && n->h[handle].e) { x = n->h[handle]; memset(&n->h[handle], 0, sizeof n->h[handle]); }
+    if (handle >= 0 && handle < n->nh && n->h[handle].e) memset(&n->h[handle], 0, sizeof n->h[handle]);
     pthread_mutex_unlock(&n->lock);
-    if (x.z) nup_z_put(x.m, x.e->a);
 }
+
+#ifdef PN_NUP_HOST_TEST
+// The decompressed-file references the layers' caches hold (nup_test: reads must leave none behind)
+uint64_t pn_nup_test_z_refs(const pn_nup *n) {
+    uint64_t r = 0;
+    for (int i = 0; i < n->nlayers; i++) { nup_aux *a = n->layer[i]->aux_free == nup_aux_free ? n->layer[i]->aux : NULL; if (!a) continue;   // (a dumps layer has another aux)
+        for (uint64_t j = 0; j < a->nz; j++) r += a->z[j].refs; }
+    return r;
+}
+#endif
 
 // The children of a directory: the upper layer's, then the lower layer's that the upper does not name. 1 when any layer has the directory
 int pn_nup_romfs_list(void *user, const char *dir, void (*cb)(void *, const char *, int), void *cb_user) {
