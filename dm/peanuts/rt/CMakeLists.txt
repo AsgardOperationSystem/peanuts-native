@@ -142,11 +142,17 @@ if(PEANUTS_RT_TEST)
   add_executable(vka_readback_test test/vka_readback_test.c)
   target_link_libraries(vka_readback_test PRIVATE Threads::Threads)
   target_compile_options(vka_readback_test PRIVATE -std=gnu11 -Wall -Wno-unused-function -Wno-enum-compare)
-  # `ctest` in the build folder (or the `test` target) runs the three
+  # `ctest` in the build folder (or the `test` target) runs them
   enable_testing()
   add_test(NAME svc_test COMMAND svc_test)
   add_test(NAME gaps_test COMMAND gaps_test ${CMAKE_CURRENT_BINARY_DIR}/gaps_test.scratch)
   add_test(NAME vka_readback_test COMMAND vka_readback_test)
+  # The host-folder VFS of shim/shim.cpp: names that would leave the folder, and the pread-based reads
+  add_executable(vfs_test test/vfs_test.cpp)
+  target_link_libraries(vfs_test PRIVATE peanuts_rt)
+  target_include_directories(vfs_test PRIVATE ${PNRT_DIR}/shim ${PNRT_INC_ROOT} ${PNRT_THIRD_PARTY})
+  target_compile_definitions(vfs_test PRIVATE PNRT=1 EDEN_DSMOD_BUILD_DEV_TOOLS=0)
+  add_test(NAME vfs_test COMMAND vfs_test)
   add_executable(rt_test test/rt_test.cpp)
   target_link_libraries(rt_test PRIVATE peanuts_rt)
   target_include_directories(rt_test PRIVATE ${PNRT_THIRD_PARTY}/stb ${PNRT_THIRD_PARTY})
@@ -167,5 +173,6 @@ if(PEANUTS_RT_TEST)
       COMPILE_DEFINITIONS "DM_NUP_ZSTD;PN_NUP_HOST_TEST;__ANDROID__=1;__aarch64__=1;_ASM_X86_SIGCONTEXT_H"
       COMPILE_OPTIONS "-Wno-unused-function;-std=gnu11")
     set_source_files_properties(${PNRT_DIR}/../../third_party/zstd/zstddeclib.c PROPERTIES COMPILE_OPTIONS "-O2;-w")
+    add_test(NAME nup_test COMMAND nup_test)   # no argument: the self-test over containers it builds itself
   endif()
 endif()

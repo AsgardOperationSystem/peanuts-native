@@ -16,6 +16,10 @@
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/types.h>
+#include <unistd.h>
 #ifdef __linux__
 #include <pthread.h>
 #include <sys/resource.h>
@@ -186,11 +190,18 @@ public:
         return size;
     }
     std::size_t Read(u8* data, std::size_t length, std::size_t offset) const override {
-        std::ifstream f(path, std::ios::binary);
-        if (!f) return 0;
-        f.seekg(static_cast<std::streamoff>(offset));
-        f.read(reinterpret_cast<char*>(data), static_cast<std::streamsize>(length));
-        return static_cast<std::size_t>(f.gcount());
+        // pread on a descriptor of this call: no shared stream position, so concurrent reads (the asset workers) cannot interleave a seek and a read
+        const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return 0;
+        std::size_t done = 0;
+        while (done < length) {
+            const ssize_t k = ::pread(fd, data + done, length - done, static_cast<off_t>(offset + done));
+            if (k < 0 && errno == EINTR) continue;
+            if (k <= 0) break;
+            done += static_cast<std::size_t>(k);
+        }
+        ::close(fd);
+        return done;
     }
     VirtualDir GetContainingDirectory() const override {
         return OpenHostDirectory(path.parent_path());
@@ -223,10 +234,16 @@ public:
         }
         return out;
     }
+    // A name is one component of this folder: ".." or a separator (or a NUL) would leave it (path / "/etc" even replaces the path)
+    static bool PlainName(std::string_view name) {
+        return name != ".." && name.find('/') == std::string_view::npos && name.find('\0') == std::string_view::npos;
+    }
     VirtualFile GetFile(std::string_view name) const override {
+        if (!PlainName(name)) return nullptr;
         return OpenHostFile(path / std::string{name});
     }
     VirtualDir GetSubdirectory(std::string_view name) const override {
+        if (!PlainName(name)) return nullptr;
         return OpenHostDirectory(path / std::string{name});
     }
     std::string GetFullPath() const override {
