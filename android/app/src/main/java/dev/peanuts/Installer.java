@@ -349,10 +349,18 @@ public final class Installer {
         c.setRequestProperty("User-Agent", "PeanutsNative");
         c.setInstanceFollowRedirects(true);
         c.setConnectTimeout(15000); c.setReadTimeout(60000);
-        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(to)) {
+        try {
             if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
-            byte[] buf = new byte[65536]; long done = 0; int n;
-            while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); done += n; if (progress != null) progress.on("download", done, total); }
+            long cap = total > 0 ? total : 256L << 20;   // a server that sends more than the published size (or 256 MiB when none is published) cannot fill the phone
+            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(to)) {
+                byte[] buf = new byte[65536]; long done = 0; int n;
+                while ((n = in.read(buf)) > 0) {
+                    done += n;
+                    if (done > cap) throw new IOException("the download is larger than its published size");
+                    out.write(buf, 0, n);
+                    if (progress != null) progress.on("download", done, total);
+                }
+            }
         } finally { c.disconnect(); }
     }
 
