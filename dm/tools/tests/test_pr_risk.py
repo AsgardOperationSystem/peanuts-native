@@ -49,6 +49,9 @@ class PrRisk(unittest.TestCase):
         self.assertEqual(kinds(diff('dm/host/x.c', '// https://github.com/igawa6/peanuts-native-evil/x')), ['network'])
         self.assertEqual(kinds(diff('dm/host/x.c', '// https://notgithub.com/igawa6/peanuts-native/x')), ['network'])
         self.assertEqual(kinds(diff('dm/host/x.c', f'// {own} and {own}#a')), [])
+        self.assertEqual(kinds(diff('dm/host/x.c', f'// see {own}.')), [])   # a sentence's full stop
+        self.assertEqual(kinds(diff('dm/host/x.c', '// https://github.com/igawa6/peanuts-native/../../evil/x')), ['network'])
+        self.assertEqual(kinds(diff('dm/host/x.c', '// https://github.com/igawa6/peanuts-native/%2e%2e/%2e%2e/evil/x')), ['network'])
 
     def test_generated_array_is_one_finding_for_the_file(self):
         rows = ['0x07230203,0x00010300,0x0008000b,0x0000033d,0x00000000,0x00020011,0x00000001,0x00020011,'] * 30

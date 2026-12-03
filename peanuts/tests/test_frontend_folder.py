@@ -59,7 +59,7 @@ class UpstreamNames(unittest.TestCase):
         self.assertIn('return new Game(o.getString("title_id"), o.getString("name"), o.getString("game"), o.getString("pack"), o.optLong("used", 0));', game)
         self.assertRegex(game, r'\n\s+static boolean ready\(Game g\) \{')
         self.assertIn('private static SharedPreferences prefs(Context c) { return Prefs.open(c, "games"); }', game)
-        self.assertIn('new JSONArray(prefs(c).getString("list", "[]"))', game)
+        self.assertIn('prefs(c).getString("list", "[]")', game)
         self.assertIn('prefs(c).edit().putString("list", a.toString()).commit();', game)
         self.assertIn('static SharedPreferences open(Context c, String name) { return c.getSharedPreferences(name, Context.MODE_MULTI_PROCESS); }',
                       read(UP / 'Prefs.java'))

@@ -35,8 +35,10 @@ URL = re.compile(r'\bhttps?://[^\s"\'<>)]+')
 
 
 def own_url(u):
+    u = u.rstrip('.,;:!?')   # the end of a sentence is not part of the link
     try: x = urlparse(u); host = (x.hostname or '').lower()
     except ValueError: return False
+    if any(s in ('..', '.') or s.lower().startswith('%2e') for s in x.path.split('/')): return False   # a browser resolves ../ out of the allowed path
     return any((host == h or host.endswith('.' + h)) and (not pre or x.path == pre or x.path.startswith(pre + '/')) for h, pre in OWN_URLS)
 
 

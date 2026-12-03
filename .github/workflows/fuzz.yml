@@ -88,7 +88,7 @@ jobs:
           for t in zip nca; do
             mkdir -p "corpus/$t"
             echo "::group::fuzz_$t"
-            build-fuzz/fuzz_$t -max_total_time="$SECONDS_EACH" -artifact_prefix="findings/$t-" "corpus/$t" "seeds/$t" 2>&1 | tee "logs/$t.log" && rc=0 || rc=1   # pipefail: the target's status
+            build-fuzz/fuzz_$t -max_total_time="$SECONDS_EACH" -timeout=20 -rss_limit_mb=2048 -artifact_prefix="findings/$t-" "corpus/$t" "seeds/$t" 2>&1 | tee "logs/$t.log" && rc=0 || rc=1   # pipefail: the target's status
             echo "::endgroup::"
             grep -E '^Done [0-9]+ runs' "logs/$t.log" | sed "s/^/$t: /" >> "$GITHUB_STEP_SUMMARY" || true
             if [ "$rc" != 0 ]; then echo "::error::fuzz_$t found a crash or hang (see the fuzz-importer-findings artifact)"; failed=1; fi
