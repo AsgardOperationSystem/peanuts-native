@@ -3728,6 +3728,7 @@ static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r
     int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
     if (!bpb) { ONCE_LOG("[RED] WriteTexels: unknown format %#x", t->d.format); return; }
     unsigned level = v && v->set_levels ? (unsigned)v->base_level : 0, layer0 = v && v->set_layers ? (unsigned)v->min_layer : 0;
+    if (level >= (t->d.levels ? t->d.levels : 1)) { ONCE_LOG("[RED] WriteTexels: level %u of %u", level, (unsigned)t->d.levels); return; }
     int is3d = t->d.target == NVN_TEXTURE_TARGET_3D, nz = r->depth ? r->depth : 1;
     if (!is3d) {
         size_t wb0 = (size_t)((r->width + bw - 1) / bw) * bpb, row0 = row ? row : wb0, img0 = img ? img : row0 * (size_t)((r->height + bh - 1) / bh);
@@ -3742,6 +3743,14 @@ static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r
     uint32_t lw = t->d.width >> level ? t->d.width >> level : 1, lh = t->d.height >> level ? t->d.height >> level : 1, lz = is3d ? (t->d.depth >> level ? t->d.depth >> level : 1) : 1;
     size_t lp = (size_t)((lw + bw - 1) / bw) * bpb, lr = (lh + bh - 1) / bh;
     size_t wb = (size_t)((r->width + bw - 1) / bw) * bpb, hb = (size_t)(r->height + bh - 1) / bh;
+    // The region must lie inside the level and the layers: the copies below index the linear level and the layer without a bound of their own. Negatives first, then
+    // size_t sums (a 32-bit int sum could wrap)
+    size_t nl = t->L.layers ? t->L.layers : 1;
+    if (r->xoffset < 0 || r->yoffset < 0 || r->zoffset < 0 || r->width < 0 || r->height < 0 || r->depth < 0 ||
+        (size_t)(r->xoffset / bw) * bpb + wb > lp || (size_t)(r->yoffset / bh) + hb > lr ||
+        (is3d ? (size_t)r->zoffset + (size_t)nz > lz : layer0 >= nl || (size_t)r->zoffset + (size_t)nz > nl - layer0)) {
+        ONCE_LOG("[RED] WriteTexels: region (%d,%d,%d %dx%dx%d) outside level %u of the texture", r->xoffset, r->yoffset, r->zoffset, r->width, r->height, r->depth, level); return;
+    }
     if (!row) row = wb;
     if (!img) img = row * hb;
     uint8_t *lin = malloc(lp * lr * lz); if (!lin) die("WriteTexels allocation failed");
