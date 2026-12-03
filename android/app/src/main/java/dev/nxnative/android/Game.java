@@ -49,14 +49,26 @@ final class Game implements GameList.View {
 
     private static SharedPreferences prefs(Context c) { return Prefs.open(c, "games"); }
 
+    /** The first damaged list is kept once under "list.bad" (the next save overwrites "list") */
+    private static void keepBad(Context c, String raw) {
+        SharedPreferences p = prefs(c);
+        if (!p.contains("list.bad")) p.edit().putString("list.bad", raw).commit();
+    }
+
     static List<Game> load(Context c) {
         List<Game> out = new ArrayList<>();
         synchronized (Game.class) {
+            String raw = "[]";
             try {
-                JSONArray a = new JSONArray(prefs(c).getString("list", "[]"));
-                for (int i = 0; i < a.length(); i++) out.add(fromJson(a.getJSONObject(i)));
+                raw = prefs(c).getString("list", "[]");
+                JSONArray a = new JSONArray(raw);
+                boolean bad = false;
+                for (int i = 0; i < a.length(); i++) {
+                    try { out.add(fromJson(a.getJSONObject(i))); } catch (JSONException e) { bad = true; }   // one damaged entry no longer drops the others
+                }
+                if (bad) keepBad(c, raw);
             } catch (JSONException e) {
-                // a damaged list starts empty
+                keepBad(c, raw);   // a damaged list starts empty, the text stays for a manual recovery
             }
         }
         return out;

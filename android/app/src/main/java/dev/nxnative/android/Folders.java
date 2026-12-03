@@ -210,12 +210,14 @@ final class Folders {
 
     /** Every list entry of this title uses the pack folder from now on */
     static void setPack(MainActivity a, String id, File pack) {
-        List<Game> list = Game.load(a);
-        for (int i = 0; i < list.size(); i++) {
-            Game x = list.get(i);
-            if (x.titleId.equals(id)) list.set(i, new Game(x.titleId, x.name, x.gameDir, pack.getPath()));
+        synchronized (Game.class) {   // load+save as one step: a concurrent add or remove is not lost
+            List<Game> list = Game.load(a);
+            for (int i = 0; i < list.size(); i++) {
+                Game x = list.get(i);
+                if (x.titleId.equals(id)) list.set(i, new Game(x.titleId, x.name, x.gameDir, pack.getPath()));
+            }
+            Game.save(a, list);
         }
-        Game.save(a, list);
         a.refresh();
     }
 

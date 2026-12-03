@@ -1386,9 +1386,11 @@ public final class MainActivity extends Activity {
         Ui.confirmDanger(this, "Remove " + g.name + "?",
                 "Only the list entry goes. Your dump, its pack and your saves" + (save != null ? " (" + save.getPath() + ")" : "") + " stay on the phone; Add game brings it back.",
                 "Remove", () -> {
-                    List<Game> list = Game.load(this);
-                    list.removeIf(x -> x.gameDir.equals(g.gameDir));
-                    Game.save(this, list);
+                    synchronized (Game.class) {
+                        List<Game> list = Game.load(this);
+                        list.removeIf(x -> x.gameDir.equals(g.gameDir));
+                        Game.save(this, list);
+                    }
                     PickedNup.forget(this, new File(g.gameDir));   // a .nup used where it is: its read permission goes back (another entry of it keeps it)
                     refresh();
                 });
@@ -1396,7 +1398,7 @@ public final class MainActivity extends Activity {
 
     /** A game copied into the app: Remove can take the copy too (it is the app's own, and only Remove can free its space short of uninstalling) */
     private void confirmRemoveCopy(Game g, File save) {
-        Runnable drop = () -> { List<Game> list = Game.load(this); list.removeIf(x -> x.gameDir.equals(g.gameDir)); Game.save(this, list); refresh(); };
+        Runnable drop = () -> { synchronized (Game.class) { List<Game> list = Game.load(this); list.removeIf(x -> x.gameDir.equals(g.gameDir)); Game.save(this, list); } refresh(); };
         new PadFocus.Builder(this).setTitle("Remove " + g.name + "?")
                 .setMessage("This game is a copy in the app's storage (" + g.gameDir + "). Remove the list entry only, or delete the copy as well (it cannot be undone; "
                         + "your original dump, the pack and your saves" + (save != null ? " (" + save.getPath() + ")" : "") + " stay).")
