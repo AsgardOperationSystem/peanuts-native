@@ -483,8 +483,8 @@ not `base` (and not empty), `<game>.nup:base` as layer 1. A lookup (`open`, `lis
 update first, then the base; `list` merges the two directories, the base's children only where the
 update does not name them. An update package already holds a full RomFS (android/NUP.md), so the
 base is a safety net; a base without a RomFS (Pokopia) is simply absent ("+ base (none: ...)").
-Raw entries: pread at the extent; zstd entries: `nup_z_get` on open, held until `close`
-(`nup_z_put`), memcpy from the decompressed buffer. peanuts.c: a DM_ROMFS that `pn_nup_is_spec`
+Raw entries: pread at the extent; zstd entries: `nup_z_get` on each read, memcpy from the
+decompressed buffer, `nup_z_put` (the cache keeps it up to its budget, least recently used out first; a bad frame fails the read, not the open). peanuts.c: a DM_ROMFS that `pn_nup_is_spec`
 accepts goes through the provider; a folder keeps the base-folder rule as before. peanuts_nup.c
 must be added to the Android host's HOST_C list (android/host/CMakeLists.txt, beside peanuts.c).
 
