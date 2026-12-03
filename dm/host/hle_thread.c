@@ -32,7 +32,7 @@ enum { O_FREE, O_THREAD, O_EVENT_R, O_EVENT_W };
 // Service-layer SystemEvent bindings (see hle_bind_system_event): guest SystemEventType address → the write-end handle of its kernel event.
 // An entry lives as long as that handle: CloseHandle on it removes the entry (se_unbind), so a SystemEvent destroyed and created again at the same address gets a new kernel event.
 // Entries used to stay forever: the second bind returned early, the new event was never created and signals went to the closed handle (or to whatever event reused its number).
-// Lock order: G, then g_se_lock (nothing takes G while holding g_se_lock)
+// Lock order: g_bind_lock, then G, then g_se_lock (nothing takes G while holding g_se_lock; nothing takes g_bind_lock while holding G or g_se_lock)
 static struct { void *ev; uint32_t wh; uint64_t id; } g_se[512];
 static int g_nse;
 static uint64_t g_next_se_id = 1;   // g_se_lock: binding identity survives neither address nor handle reuse
@@ -1731,9 +1731,14 @@ static int svc_thread_impl(int num, uint64_t *regs) {
 // Real device: the service hands the read end of a kernel event to the client, and the guest waits on it through SDK nn::os. Host: on a guest thread, call the SDK's own
 // CreateSystemEvent(inter-process=true), and the SDK creates the kernel event through SVC 0x45; the write-end handle is recorded, after which any thread (including the host audio thread) can signal it.
 // The binding table (g_se) sits with the handle table at the top: CloseHandle unbinds through it
+// One bind at a time: two threads binding one event made two kernel events, and the lazy SDK symbols below were set unlocked. Recursive: the SDK's create may reach a service that binds another
+static pthread_mutex_t g_bind_lock; static pthread_once_t g_bind_once = PTHREAD_ONCE_INIT;
+static void bind_lock_init(void) { pthread_mutexattr_t a; pthread_mutexattr_init(&a); pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE); pthread_mutex_init(&g_bind_lock, &a); pthread_mutexattr_destroy(&a); }
 void hle_bind_system_event(void *ev, int autoclear) {      // Must be called on a guest thread (it has to execute SDK code)
+    pthread_once(&g_bind_once, bind_lock_init);
+    pthread_mutex_lock(&g_bind_lock);
     pthread_mutex_lock(&g_se_lock); uint32_t wh = se_find(ev); pthread_mutex_unlock(&g_se_lock);
-    if (wh) return;
+    if (wh) { pthread_mutex_unlock(&g_bind_lock); return; }
     if (!pthread_getspecific(g_keythr)) die("hle_bind_system_event must be called on a guest thread");
     static uint32_t (*create)(void *, int, int); static uint32_t (*getw)(const void *);
     if (!create) { create = guest_sym("_ZN2nn2os17CreateSystemEventEPNS0_15SystemEventTypeENS0_14EventClearModeEb");
@@ -1745,6 +1750,7 @@ void hle_bind_system_event(void *ev, int autoclear) {      // Must be called on 
     if (g_nse >= (int)(sizeof g_se / sizeof g_se[0])) die("SystemEvent binding table full");
     g_se[g_nse].ev = ev; g_se[g_nse].wh = wh; g_se[g_nse++].id = g_next_se_id++;
     pthread_mutex_unlock(&g_se_lock);
+    pthread_mutex_unlock(&g_bind_lock);
 }
 uint32_t hle_dup_readable_handle(uint32_t h) {   // A second read end of the same kernel event, as a service's handle copied to its client: each end closes on its own (refs); 0 if h is no read end
     pthread_mutex_lock(&G);
