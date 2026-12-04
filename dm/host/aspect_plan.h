@@ -24,7 +24,7 @@ struct asp_plan {
   struct asp_row row[ASP_ROWS];
   unsigned n;
 };
-// DM_VK_PICTURE_ASPECT=<w>:<h> -> w / h, or 0 (unset, invalid, outside 0.4..4, or within 0.02 of 16:9): wide_shape.h's rule
+// DM_VK_PICTURE_ASPECT=<w>:<h> -> w / h, or 0 (unset, invalid, outside 0.4..4, or within 0.02 of 16:9)
 static inline double asp_shape(const char *e) {
   int w = 0, h = 0;
   char tail;
