@@ -40,7 +40,7 @@ class Corpus(unittest.TestCase):
 
 
 def add(h, path):
-    def test(self): replay(self, h, path.read_bytes())
+    def test(self): replay(self, h, fuzzlib.corpus_bytes(path))
     if path.name in OPEN[h]: test = unittest.expectedFailure(test)   # an open finding (known.tsv): fails until the parser is fixed
     setattr(Corpus, f'test_{h}_{path.name.replace(".", "_").replace("-", "_")}', test)
 

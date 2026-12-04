@@ -265,7 +265,7 @@ supplies, nightly and by hand (never on pull requests): the RomFS image reader
 (`romfs.py`), the control data (`nacp.py`), the NSO loader, the shader
 containers of `shader_split.py` (BNSH, BAHS, MSHD, SARC / Yaz0, GLSLC, SDF,
 ARH1 and the others `scan_blob` recognizes) and the Unreal paks and shader
-archives of `uepak.py`. Each harness, `dm/tools/fuzz/fuzz_<parser>.py`, builds
+archives of `uepak.py`, and the archive readers `mvgl.py` (MDB1), `ttdat.py` (DAT), `unityfs.py` (UnityFS bundles) and `kpka_entries` / `kpka_blocks` of `shader_split.py` (KPKA PAKs). Each harness, `dm/tools/fuzz/fuzz_<parser>.py`, builds
 its seeds in code and mutates them for 60 s; nothing comes from a game. A
 finding is an exception other than the parser's declared rejection (each
 harness's docstring says which), a hang or an oversized allocation. Its input

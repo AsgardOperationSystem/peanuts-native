@@ -36,6 +36,11 @@ REPO = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 CORPUS = HERE / 'corpus'
 KNOWN = HERE / 'known.tsv'
+
+
+def corpus_bytes(p):
+    """A corpus input's bytes: a .hex file holds them as hex text (so a pull request adds no binary file), any other file is the bytes themselves"""
+    return bytes.fromhex(p.read_text()) if p.suffix == '.hex' else p.read_bytes()
 TIMEOUT = 10   # seconds for one input; the seeds take milliseconds
 sys.path[:0] = [str(REPO / 'dm/tools'), str(REPO / 'dm/gfx/tools')]
 
@@ -226,7 +231,7 @@ def main(harness, check, seeds):
     args, rest = ap.parse_known_args()
     pool = list(seeds().values())
     corpus = CORPUS / harness
-    if corpus.is_dir(): pool += [p.read_bytes() for p in sorted(corpus.iterdir()) if p.is_file()]
+    if corpus.is_dir(): pool += [corpus_bytes(p) for p in sorted(corpus.iterdir()) if p.is_file()]
     skip = set(known(harness))
     engine = args.engine
     if engine == 'auto':
