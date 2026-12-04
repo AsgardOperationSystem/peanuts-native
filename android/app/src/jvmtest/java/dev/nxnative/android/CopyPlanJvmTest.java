@@ -15,6 +15,9 @@ public final class CopyPlanJvmTest {
         check(!CopyPlan.isCopy(root, root + "/gamesX/a"), "a sibling with the same prefix is no copy");
         check(!CopyPlan.isCopy(root, "/storage/emulated/0/Switch2/DKB"), "shared storage is no copy");
         check(!CopyPlan.isCopy(root, null), "null");
+        check(!CopyPlan.isCopy(root, root + "/games/../../../../Games/X.nup"), "a path out of games by .. is no copy");
+        check(!CopyPlan.isCopy(root, root + "/games/../packs/x") && !CopyPlan.inApp(root, root + "/../x"), ".. out of the games folder or the app");
+        check(CopyPlan.isCopy(root, root + "/games/a/../DKB"), ".. that stays inside games is still a copy");
         check(CopyPlan.inApp(root, root + "/packs/x") && !CopyPlan.inApp(root, root + "x/y") && !CopyPlan.inApp(root, "/sdcard/x"), "inApp");
         check("base".equals(CopyPlan.safeName(" base ")) && "a b.nup".equals(CopyPlan.safeName("a b.nup")), "plain names");
         for (String bad : new String[] {null, "", " ", ".", "..", "a/b", "a\\b", "a\0b"}) check(CopyPlan.safeName(bad) == null, "refused: " + bad);

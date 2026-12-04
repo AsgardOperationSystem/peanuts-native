@@ -18,15 +18,20 @@ final class CopyPlan {
     /** Whether path lies inside app storage's games folder (a copy: no All files access needed to read it, and Remove can delete it) */
     static boolean isCopy(File appRoot, String path) {
         if (path == null) return false;
-        String g = games(appRoot).getAbsolutePath() + File.separator, p = new File(path).getAbsolutePath();
-        return p.startsWith(g) && p.length() > g.length();
+        String g = canon(games(appRoot)), p = canon(new File(path));   // canonical: "games/../../x" is outside
+        return g != null && p != null && p.startsWith(g + File.separator) && p.length() > g.length() + 1;
     }
 
     /** Whether path lies inside app storage at all (the app reads it without All files access) */
     static boolean inApp(File appRoot, String path) {
         if (path == null) return false;
-        String r = appRoot.getAbsolutePath() + File.separator, p = new File(path).getAbsolutePath();
-        return p.startsWith(r);
+        String r = canon(appRoot), p = canon(new File(path));
+        return r != null && p != null && p.startsWith(r + File.separator);
+    }
+
+    /** The path with its "." and ".." parts (and links) resolved; null when the file system cannot say (the callers then answer no: an unresolved path may still hold "..") */
+    private static String canon(File f) {
+        try { return f.getCanonicalPath(); } catch (java.io.IOException e) { return null; }
     }
 
     /** A provider's display name as one safe file name: null for none, ".", "..", or one with a path separator or a NUL in it (refused, not repaired) */

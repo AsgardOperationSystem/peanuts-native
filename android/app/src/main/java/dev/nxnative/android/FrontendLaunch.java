@@ -43,6 +43,7 @@ public final class FrontendLaunch extends Activity {
                     : "The frontend sent no game: send the .nup (or the game folder) as the intent's data, or the extra \"game\" with its path.");
             return;
         }
+        if (java.util.Arrays.asList(path.split("/")).contains("..")) { fail("The frontend sent " + path + ", which has a \"..\" part. Send the game's full path without it."); return; }   // Frontend.normal does not resolve it: a path out of app storage must not pass for one in it (CopyPlan)
         File game = new File(Frontend.normal(path));
         if (Nup.wrongCase(game)) { fail(game.getName() + ": rename it so that its name ends in \".nup\" or \".nsp\" (lower case); the game and the tools read only that name."); return; }
         if (!game.exists()) { fail(game + " is not there (the frontend sent " + path + ")."); return; }
