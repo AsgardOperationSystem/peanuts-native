@@ -18,7 +18,6 @@ enum { LSFG_SH_MIPMAPS = 255, LSFG_SH_GENERATE = 256, LSFG_NATIVE_FP16_OFFSET = 
 typedef struct { uint32_t id, nwords; uint32_t *words; } lsfg_module;
 typedef struct { int n; lsfg_module m[LSFG_NMODULES]; } lsfg_modules;
 int lsfg_dll_load(const char *path, lsfg_modules *out);   // LSFG_OK: out holds the 25 modules, bindings renumbered (lsfg_modules_free)
-int lsfg_dll_validate(const char *path);
 void lsfg_modules_free(lsfg_modules *m);
 const lsfg_module *lsfg_module_get(const lsfg_modules *m, uint32_t id);
 const char *lsfg_status_name(int status);
