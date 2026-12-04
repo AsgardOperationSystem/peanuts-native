@@ -1,4 +1,4 @@
-"""The player wiki (wiki/, published to the Forgejo wiki by scripts/wiki_sync.sh).
+"""The player wiki (wiki/).
 Checks: every internal link and image resolves; the pages carry no ambiguous Unicode that Forgejo warns about, no local path, no link into internal/;
 every setting row the launcher shows (a `new Ui.Setting(a, "<icon>", "<title>", ...)` in the launcher's Java) is named on a wiki page, so a new setting
 cannot ship without a line for the player. A setting that must not be documented goes in UNDOCUMENTED, with the reason."""
