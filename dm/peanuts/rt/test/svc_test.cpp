@@ -866,6 +866,66 @@ void TestPatternPoints(const std::filesystem::path& tmp) {
     }
     munmap(g_scan, ScanSize);
 }
+// A manifest whose count, repeat, target, delta and modulo are 2000000000 loads with each held to its limit (the log says which) and ticks in bounded time.
+void TestLoopCaps(const std::filesystem::path& tmp) {
+    g_scan = static_cast<u8*>(mmap(nullptr, ScanSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    CHECK(g_scan != MAP_FAILED);
+    const auto package = tmp / "loopcaps";
+    std::filesystem::create_directories(package / "dualscreen");
+    std::ofstream(package / "package.json") << R"({"format":1,"type":"dual-screen-mod","title_id":"01006BB00C6F0000","name":"loopcaps","version":"0.0.1","min_runtime":19})";
+    std::ofstream(package / "dualscreen" / "manifest.json") << R"({
+      "min_runtime": 19, "format": 1, "title_id": "01006BB00C6F0000", "name": "loopcaps",
+      "canvas_w": 640, "canvas_h": 360, "background": "#FF102030",
+      "map": {"areas": {"hall": {"dynamic_markers": [{"group": "mk", "count": 2000000000, "x": "mx", "y": "my"}]}}},
+      "actions": {
+        "press": {"kind": "button", "button": "A", "repeat": 2000000000},
+        "walk": {"kind": "button", "button": "A", "counter": "c", "target": 2000000000, "delta": 2000000000, "modulo": 2000000000},
+        "fill": {"kind": "slot_write", "slot": "big", "count": 2000000000}},
+      "pages": [{"id": "one", "title": "one", "widgets": [{"type": "label", "id": "row", "rect": [0, 0, 8, 8], "text": "{i}", "repeat": 2000000000},
+        {"type": "label", "id": "fine", "rect": [0, 0, 8, 8], "text": "{i}", "repeat": 16640, "repeat_bind": "ok"}]}]})";
+    std::ofstream(package / "dualscreen" / "909E904AF78AC1B8.json") << R"({"points": {"big": {"type": "u32", "ptr": ["main+0x100"], "count": 2000000000}, "ok": {"type": "u32", "ptr": ["main+0x200"], "count": 32}}})";
+    const std::string build = std::string{"909E904AF78AC1B8"} + std::string(48, '0');
+    const std::string package_dir = package.string();
+    PnRtConfig c{};
+    c.package_dir = package_dir.c_str();
+    c.title_id = 0x01006BB00C6F0000ULL;
+    c.build_id_hex = build.c_str();
+    c.main_base = reinterpret_cast<u64>(g_scan);
+    c.main_size = ScanSize;
+    c.panel_w = 640;
+    c.panel_h = 360;
+    c.memory = {nullptr, &ScanRead, nullptr, nullptr, nullptr};
+    c.log = &RtLog;
+    c.log_level = 2;
+    g_rt_log.clear();
+    PnRt* rt = pn_rt_create(&c);
+    CHECK(rt != nullptr);
+    const auto found = [](const char* what) { return g_rt_log.find(what) != std::string::npos; };
+    const bool clamped = found("count of 'big' is 2000000000, outside 0..4096; using 4096") &&
+                         found("repeat of 'row' is 2000000000, outside 0..32768; using 32768") &&
+                         found("repeat of 'press' is 2000000000, outside 1..256; using 256") &&
+                         found("target of 'walk' is 2000000000, outside -4096..4096; using 4096") &&
+                         found("delta of 'walk' is 2000000000, outside -4096..4096; using 4096") &&
+                         found("modulo of 'walk' is 2000000000, outside -4096..4096; using 4096") &&
+                         found("count of 'fill' is 2000000000, outside 0..4096; using 4096") &&
+                         found("count of 'mk' is 2000000000, outside 0..4096; using 4096");
+    CHECK(clamped);
+    // In-range values (a point count of 32, a widget repeat of 16640) are left alone and say nothing
+    CHECK(!found("of 'ok'") && !found("of 'fine'"));
+    if (!clamped) {
+        std::fprintf(stderr, "%s", g_rt_log.c_str());
+    }
+    if (rt != nullptr) {
+        // Ticking is only tried once the values were held: without the limits this is a loop of two billion
+        if (clamped) {
+            const auto start = std::chrono::steady_clock::now();
+            Ticks(rt, 5, 2);
+            CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(20));
+        }
+        pn_rt_destroy(rt);
+    }
+    munmap(g_scan, ScanSize);
+}
 } // namespace
 
 // The fake host's C functions (strong definitions of the shims' weak references)
@@ -912,6 +972,7 @@ int main(int argc, char** argv) {
     TestPatches();
     TestEntryPoints(tmp);
     TestPatternPoints(tmp);
+    TestLoopCaps(tmp);
     std::filesystem::remove_all(tmp, ec);
     std::printf("svc_test: %d checks, %d failed: %s\n", g_checks, g_failed, g_failed ? "FAILED" : "OK");
     return g_failed ? 1 : 0;

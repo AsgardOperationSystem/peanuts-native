@@ -35,7 +35,7 @@ include line changed. Upstream sync: see "How to take the next Eden runtime".
 ## The lift today (R8, 2026-11-16)
 
 Counted by `test/check_pnrt_marks.py <v1.4.0 tree> --list` (97 files compared, 84 identical,
-13 edited, 57 hunks, every hunk marked):
+13 edited, 65 hunks, every hunk marked):
 
 | What | Files | Identical to v1.4.0 | Edited (PNRT hunks only) |
 |---|---|---|---|
@@ -95,7 +95,7 @@ One line per hunk. "Hunk" is a hunk of `diff -U0` against the v1.4.0 file.
 |---|---|---|
 | `mods/mod_assets.cpp` | 6 | (1, 2) `#if !PNRT` around `SerialVfsFile` and `OpenPrivateRomFS`: Eden Duo's loader / PatchManager / NCA chain does not exist here. (3, 4) `sysfont:` opens the folder the host hands over (`System::SysfontRoot`) instead of the system NAND archive. (5, 6) `OpenGameRomFS` takes the host's RomFS root (`System::RomfsRoot`) |
 | `mods/mod_load_plan.h` | 1 | Two read accessors, `Writes()` and `GuestCodeData()`, so `peanuts_helper.cpp` can apply a plan to a running process |
-| `mods/mod_manifest.cpp` | 1 | A manifest reload clears the map composite memo with the other map caches (`ReloadManifest`) |
+| `mods/mod_manifest.cpp` | 9 | (1) A manifest reload clears the map composite memo with the other map caches (`ReloadManifest`). (2-9) `ClampLoopNumber` and its six users: a point `count`, a `slot_write` action `count` and a map area's dynamic marker `count` are held to 0..4096, a widget `repeat` to 0..32768, a button action `repeat` to 1..256, and its `target`, `modulo` and `delta` to -4096..4096, each with one log line when a value is cut. They were loop counts with no limit (2000000000 hung the tick thread); the largest value any published package uses is 16640 (a widget `repeat` also bound by `repeat_bind`; 1200 unbound) |
 | `mods/mod_module.cpp` | 1 | The build check accepts the host's 8-byte build id as a prefix of a manifest's full id and the reverse |
 | `mods/mod_module_services.cpp` | 3 | (1, 2) `ResolveTitleSaveDirectory` returns the save folder the host hands over (`System::SaveRoot`); the save-data service path stays under `#else`. (3) installing a module's map areas clears the map composite memo with the other geometry caches |
 | `mods/mod_romfs_sources.cpp` | 2 | (1, 2) `base:` is the host's RomFS without the mods' folders, `aoc:` is `PnShim::AocRoot` (the lowest index of `DM_AOC_DIR`, `shim/shim_services.cpp`); Eden Duo's bodies stay under `#else` |

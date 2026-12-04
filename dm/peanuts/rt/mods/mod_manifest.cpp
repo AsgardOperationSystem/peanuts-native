@@ -138,6 +138,17 @@ s64 ParseNumber(const nlohmann::json& value, s64 fallback = 0) {
     return fallback;
 }
 
+// PNRT: a count, repeat or step number from a manifest drives a loop (every tick, every frame or one tap), so a typo such
+// as 2000000000 must not hang the tick thread or exhaust memory. The limits sit far above what any published package uses.
+s64 ClampLoopNumber(s64 value, s64 low, s64 high, const char* what, const std::string& owner) {
+    const s64 clamped = std::clamp(value, low, high);
+    if (clamped != value) {
+        LOG_WARNING(Core, "DSMod: {} of '{}' is {}, outside {}..{}; using {}", what, owner, value, low,
+                    high, clamped);
+    }
+    return clamped;
+}
+
 // Coordinates accept decimal JSON numbers; game addresses keep integer parsing.
 s32 ParseCoordinate(const nlohmann::json& value) {
     if (value.is_number_float()) {
@@ -289,7 +300,9 @@ void ParsePoints(const nlohmann::json& points_json, Manifest& manifest) {
                 point.chain.push_back(0);
             }
         }
-        point.count = def.contains("count") ? ParseNumber(def.at("count")) : 1;
+        // PNRT: capped (ClampLoopNumber)
+        point.count = ClampLoopNumber(def.contains("count") ? ParseNumber(def.at("count")) : 1, 0, 4096,
+                                      "count", name);
         point.count_bind = def.value("count_bind", std::string{});
         // Integer post-read modifiers: shift, mask, bit (= shift n, mask 1), popcount.
         if (def.contains("shift")) {
@@ -1199,7 +1212,9 @@ void ParseMapAreasInto(const nlohmann::json& areas,
                 }
                 DynamicMarkerDef dm;
                 dm.group = d.value("group", std::string{});
-                dm.count = d.contains("count") ? ParseNumber(d.at("count")) : 0;
+                // PNRT: capped (ClampLoopNumber)
+                dm.count = ClampLoopNumber(d.contains("count") ? ParseNumber(d.at("count")) : 0, 0, 4096,
+                                           "count", dm.group);
                 dm.x = d.value("x", std::string{});
                 dm.y = d.value("y", std::string{});
                 dm.kind = d.value("kind", std::string{});
@@ -1761,7 +1776,9 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                     widget.swipe_px = static_cast<s32>(
                         w.contains("swipe_px") ? ParseNumber(w.at("swipe_px")) : 0);
                     widget.id = w.value("id", std::string{});
-                    widget.repeat = w.contains("repeat") ? ParseNumber(w.at("repeat")) : 0;
+                    // PNRT: capped (ClampLoopNumber)
+                    widget.repeat = ClampLoopNumber(w.contains("repeat") ? ParseNumber(w.at("repeat")) : 0,
+                                                    0, 32768, "repeat", w.value("id", std::string{}));
                     widget.repeat_bind = w.value("repeat_bind", std::string{});
                     widget.repeat_div = static_cast<s32>(w.value("repeat_div", 1));
                     widget.repeat_cols = static_cast<s32>(w.value("repeat_cols", 0));
@@ -2244,7 +2261,9 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
             } else if (kind == "slot_write") {
                 action.kind = ActionKind::SlotWrite;
                 action.slot = a.value("slot", std::string{});
-                action.count = a.contains("count") ? ParseNumber(a.at("count")) : 0;
+                // PNRT: capped (ClampLoopNumber)
+                action.count = ClampLoopNumber(a.contains("count") ? ParseNumber(a.at("count")) : 0, 0, 4096,
+                                               "count", name);
                 action.free_value = a.contains("free_value") ? ParseNumber(a.at("free_value")) : 0;
                 action.select = a.value("select", std::string{});
                 if (a.contains("writes") && a.at("writes").is_array()) {
@@ -2266,7 +2285,9 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                 action.kind = ActionKind::Button;
                 action.button = a.value("button", std::string{});
                 action.frames = a.value("frames", 4u);
-                action.repeat = a.value("repeat", 1u);
+                // PNRT: capped (ClampLoopNumber); a negative number reads as a huge u32 before the cap
+                action.repeat = static_cast<u32>(ClampLoopNumber(
+                    static_cast<s64>(a.value("repeat", 1u)), 1, 256, "repeat", name));
                 action.button_neg = a.value("button_neg", std::string{});
                 // RunAction skips a chord that does not parse; say so once, here, rather than on
                 // every tap or enforce tick.
@@ -2287,10 +2308,14 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                     }
                 }
                 action.counter = a.value("counter", std::string{});
-                action.target = a.contains("target") ? ParseNumber(a.at("target")) : 0;
-                action.modulo = a.contains("modulo") ? ParseNumber(a.at("modulo")) : 0;
+                // PNRT: target, modulo and delta capped (ClampLoopNumber): the tap presses that many times
+                action.target = ClampLoopNumber(a.contains("target") ? ParseNumber(a.at("target")) : 0, -4096,
+                                                4096, "target", name);
+                action.modulo = ClampLoopNumber(a.contains("modulo") ? ParseNumber(a.at("modulo")) : 0, -4096,
+                                                4096, "modulo", name);
                 if (a.contains("delta")) {
-                    action.delta = ParseNumber(a.at("delta"));
+                    // PNRT: capped (ClampLoopNumber)
+                    action.delta = ClampLoopNumber(ParseNumber(a.at("delta")), -4096, 4096, "delta", name);
                     action.use_delta = true;
                 }
                 action.gap = a.value("gap", 18u);
