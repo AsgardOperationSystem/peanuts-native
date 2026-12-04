@@ -33,9 +33,9 @@ jobs:
         with:
           python-version: '3.14'
           cache: pip
-          cache-dependency-path: .github/requirements/lint.txt
+          cache-dependency-path: .github/workflows/peanuts.yml   # no requirements file: the packages are listed in the step below
       - name: Install the packages the tools import
-        run: python -m pip install -r .github/requirements/lint.txt
+        run: python -m pip install lz4==4.4.5 capstone==5.0.9 fonttools==4.67.0   # the versions .github/requirements/lint.txt pins; backports.zstd is for Python before 3.14 only
       - name: Tests (peanuts/tests)
         run: |
           fail=0
@@ -75,8 +75,8 @@ jobs:
         with:
           python-version: '3.14'
           cache: pip
-          cache-dependency-path: .github/requirements/lint.txt
+          cache-dependency-path: .github/workflows/peanuts.yml   # no requirements file: the packages are listed in the step below
       - name: Install the packages the tools import
-        run: python -m pip install -r .github/requirements/lint.txt
+        run: python -m pip install lz4==4.4.5 capstone==5.0.9 fonttools==4.67.0   # the versions .github/requirements/lint.txt pins; backports.zstd is for Python before 3.14 only
       - name: Checks, the pull request's head against its merge-base
         run: sh peanuts/scripts/pr_checks.sh "origin/${{ github.base_ref }}"
