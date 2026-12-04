@@ -93,7 +93,7 @@ sends it, explicit-intent only, so nothing outside this app can reach it by an i
 either.
 
 What happens next is exactly `FrontendLaunch`'s own contract (`android/FRONTENDS.md` "What happens"): a
-game whose card is ready to play starts at once and nothing of the launcher shows; a game that needs the
+game whose card on Home is ready to play starts at once and nothing of the launcher shows (a file with no card opens Home, which adds it only from a folder the user set); a game that needs the
 user (no pack yet, Prepare, shaders to build, a missing key or firmware font, All files access) opens
 Home with that game instead of failing silently. A frontend never gets to choose the pack or save folder;
 only `adb` can (`android/TESTING.md`).

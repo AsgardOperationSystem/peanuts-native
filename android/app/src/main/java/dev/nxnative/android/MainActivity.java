@@ -543,19 +543,20 @@ public final class MainActivity extends Activity {
         return out;
     }
 
-    /** A game a frontend sent that needs the user (FrontendLaunch.ready): its card's Play says what is missing and offers the fix; a new game takes the steps of a picked one */
+    /** A game a frontend sent that needs the user (FrontendLaunch.ready): its card's Play says what is missing and offers the fix; a new game in one of the user's folders takes the steps of a picked one, any other is not added (a message) */
     private void fromFrontend(File game) {
         if (!onHome()) page(false);
-        refresh();   // FrontendLaunch may have added its card
+        refresh();
         if (needAccess(game)) return;
         for (Game g : games) if (GameList.samePath(g.gameDir, game.getPath())) { launch(g); return; }
-        gamePicked(game);
+        for (File root : dev.peanuts.PeanutsPrefs.roots(this)) if (CopyPlan.inApp(root, game.getPath())) { gamePicked(game); return; }   // inApp: both paths resolved, a folder boundary kept, no when unresolved
+        Toast.makeText(this, "Add this game with Add game: it is not in one of your game folders.", Toast.LENGTH_LONG).show();   // an outside intent never adds a card
     }
 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        if (gameBox != null && Game.load(this).size() != games.size()) refresh();   // a card FrontendLaunch added while Home was in the background
+        if (gameBox != null && Game.load(this).size() != games.size()) refresh();   // a card added while Home was in the background
         onResumeViews();
         Ondevice.resume(this);
         Updater.resume(this);   // back from "Install unknown apps" with an update download waiting

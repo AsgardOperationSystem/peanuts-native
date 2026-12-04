@@ -16,10 +16,10 @@ import java.util.List;
  * The entry point for emulator frontends (FRONTENDS.md), reached by the exported alias <application ID>.Launch: an ACTION_VIEW of a game (a .nup, or a game
  * folder) by a file:// or content:// URI, or the extras {@code game} (a path) or {@code title_id} (a game already on Home). Draws nothing of its own.
  * <p>
- * A game whose card and pack are ready to play starts at once (its card is added first when the frontend's file is new and its pack is found and fits), and when
- * it stops the frontend comes back (GameActivity's "frontend" extra). Anything that needs the user (no pack, Prepare, shaders to make or update, a pack that does
- * not fit, All files access) goes to Home with the game, which asks as it does for a picked game. A frontend never chooses the pack or the save folder: those
- * extras stay adb's (MainActivity.fromIntent).
+ * A game whose card on Home and pack are ready to play starts at once, and when it stops the frontend comes back (GameActivity's "frontend" extra). This
+ * never adds a card: a file with no card goes to Home (MainActivity.fromFrontend), which adds it only from a folder the user set. Anything that needs the user
+ * (no pack, Prepare, shaders to make or update, a pack that does not fit, All files access) goes to Home with the game, which asks as it does for a picked
+ * game. A frontend never chooses the pack or the save folder: those extras stay adb's (MainActivity.fromIntent).
  */
 public final class FrontendLaunch extends Activity {
     @Override protected void onCreate(Bundle saved) {
@@ -103,7 +103,7 @@ public final class FrontendLaunch extends Activity {
     }
 
     /**
-     * The game's card when it can start now: its card (or a new one, saved, when its pack is found), a game this APK has, no save backup or restore working, a pack
+     * The game's card when it can start now: its card on Home (never a new one: another app must not add a card), a game this APK has, no save backup or restore working, a pack
      * that reads, is of this title and of this game build (PackCheck.blocking), has a RomFS for it and this version's shader library. null: Home asks (launch)
      */
     private Game ready(File game, String id) {
@@ -111,8 +111,9 @@ public final class FrontendLaunch extends Activity {
         List<Game> list = Game.load(this);
         List<Integer> same = GameList.matches(list, id, game.getPath(), Game.key(game.getPath(), id), Game::key);   // its card: the same file (any spelling), or the same title and build
         Game card = same.isEmpty() ? null : list.get(same.get(0));
-        File packDir = card != null ? new File(card.packDir) : Folders.packFor(this, game, id);
-        if (packDir == null || SaveUi.busy(id)) return null;
+        if (card == null) return null;   // no card: Home decides (MainActivity.fromFrontend); a pack planted beside a file is never added here
+        File packDir = new File(card.packDir);
+        if (SaveUi.busy(id)) return null;
         Pack p;
         try {
             p = Pack.read(packDir);
@@ -122,9 +123,7 @@ public final class FrontendLaunch extends Activity {
             return null;
         }
         if (PackCheck.blocking(this, p, game) != null || Pack.libraryProblem(packDir, id) != null) return null;
-        if (card != null) return card;
-        Game g = new Game(id, p.name.isEmpty() ? id : p.name, game.getPath(), packDir.getPath());
-        return Game.put(this, g);
+        return card;
     }
 
     private void byTitleId(String tid) {
