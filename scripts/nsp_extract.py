@@ -36,6 +36,7 @@ def extract(path, out, verify=True, say=print):
             try:
                 for rel, (off, size) in pkg.files.items():
                     f = tmp / rel
+                    if not f.resolve().is_relative_to(tmp.resolve()): raise Error(f'{rel!r}: outside the folder it is unpacked to')   # a name the readers let through that leaves it
                     f.parent.mkdir(parents=True, exist_ok=True)
                     with open(f, 'wb') as o: n.copy_to(off, size, o)
                 (tmp / 'meta').mkdir(parents=True, exist_ok=True)

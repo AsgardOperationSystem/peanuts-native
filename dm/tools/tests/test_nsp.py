@@ -248,6 +248,14 @@ class Extract(Base):
         self.assertTrue((self.dir / 'o/base/exefs/main').is_file())
         self.assertEqual(nsp_extract.main([str(p), '--out', str(self.dir / 'o')]), 1)
 
+    def test_name_outside_the_folder_refused(self):
+        p = self.write('g.nsp', build('game', TID, 0, GAME0))
+        n = nsp.open_nsp(p)
+        n.packages[0].files['../../x.bin'] = (0, 1)   # a name no reader lets through: the write must still refuse it
+        with mock.patch.object(nsp, 'open_nsp', return_value=n), self.assertRaisesRegex(nsp_extract.Error, 'outside the folder'):
+            nsp_extract.extract(p, self.dir / 'dump', say=lambda *a: None)
+        self.assertFalse((self.dir / 'x.bin').exists())
+
 
 class InPlace(Base):
     """An NSP read where it is, as a NUP file (nup.py's synthetic TOC): paths `<file>.nsp:update/<version>/romfs/...`, romfs.py, pack_dump.scan, the descriptor"""
