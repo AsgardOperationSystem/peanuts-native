@@ -17,7 +17,7 @@ cp "$HERE/asgard/peanuts.sh" "$STAGE/"
 cp "$HERE/dm/third_party/fonts/NotoSans-Regular-subset.ttf" "$STAGE/fonts/standard.ttf"
 cp "$HERE/dm/third_party/fonts/OFL.txt" "$STAGE/fonts/"
 "$PY" "$HERE/dm/tools/make_ext_font.py" "$STAGE/fonts/nintendo_ext.ttf" "$HERE/dm/third_party/fonts/NotoSans-Regular-subset.ttf" >/dev/null
-printf 'DUMPS=%s\n' "$DUMPS" > "$STAGE/games/$ID/game.env.new"
+printf "DUMPS='%s'\n" "$DUMPS" > "$STAGE/games/$ID/game.env.new"
 [ -n "$KEYS" ] && cp "$KEYS" "$STAGE/keys/prod.keys"
 cat > "$STAGE/$NAME.desktop" <<EOF
 [Desktop Entry]
