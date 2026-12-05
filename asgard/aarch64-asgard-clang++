@@ -1,0 +1,10 @@
+#!/bin/sh
+# Asgard clang++ for the Asgard OS target, as aarch64-asgard-clang
+# a generic --target (aarch64-linux-gnu) whose gcc install clang wouldn't find in Asgard's toolchain: replace it. -fuse-ld only matters when linking: compiles (some with -Werror) must not warn about it.
+T=/work/build/AsgardOS-SM8550.aarch64/toolchain
+for a; do
+    shift
+    case "$a" in --target=*) ;; *) set -- "$@" "$a" ;; esac
+done
+exec "$T/bin/clang++" --target=aarch64-asgardos-linux-gnu --gcc-toolchain="$T" \
+    --sysroot="$T/aarch64-asgardos-linux-gnu/sysroot" -fuse-ld=lld -Wno-unused-command-line-argument "$@"

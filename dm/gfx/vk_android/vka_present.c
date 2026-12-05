@@ -23,6 +23,10 @@
 #include "vka_ovl.h"
 #include "vka_panel.h"   // PEANUTS: the panel's measured refresh grid (DM_VK_PACE_PANEL, DM_VK_PRESENT_GRID)
 #include <android/native_window.h>
+#if defined(ASGARD_LINUX)
+#include <SDL3/SDL_vulkan.h>   // ASGARD: the SDL window's surface
+#include "asgard_shim.h"
+#endif
 #include <dlfcn.h>
 #include <math.h>
 #include <stdlib.h>
@@ -828,8 +832,13 @@ static void window_take(void) {   // g_pmu held
     if (g_win) ANativeWindow_release(g_win);
     g_win = w; g_fps_set = 0;
     if (w && V.has_android_surface) {
+#if defined(ASGARD_LINUX)   // ASGARD: the window is the front end's SDL window (asgard/shim): SDL makes its surface
+        VkResult r = SDL_Vulkan_CreateSurface(asgard_window_sdl(w), V.inst, NULL, &g_surf) ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED; VkBool32 ok = VK_FALSE;
+        if (r) VRED("SDL_Vulkan_CreateSurface: %s", SDL_GetError());
+#else
         VkAndroidSurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, .window = w};
         VkResult r = vk.vkCreateAndroidSurfaceKHR(V.inst, &si, NULL, &g_surf); VkBool32 ok = VK_FALSE;
+#endif
         if (!r) vk.vkGetPhysicalDeviceSurfaceSupportKHR(V.pd, V.qf, g_surf, &ok);
         if (r || !ok) { VRED("surface on window %p: %d, present support %d", (void *)w, r, ok); if (!r) vk.vkDestroySurfaceKHR(V.inst, g_surf, NULL); g_surf = VK_NULL_HANDLE; }
         else swap_create();

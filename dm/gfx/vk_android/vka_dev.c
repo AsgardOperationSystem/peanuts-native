@@ -9,6 +9,9 @@
 #include <string.h>
 #include <time.h>
 #include "vka_fd_alias.h"
+#if defined(ASGARD_LINUX)
+#include <SDL3/SDL_vulkan.h>   // ASGARD: the instance extensions of the SDL window
+#endif
 #include "../../peanuts/peanuts_memory_probe.h"   // PEANUTS: guest-buffer remap probe (#47)
 #include "vka_tlsig.h"
 #include "vk_android.h"   // PEANUTS: vka_guest_enabled
@@ -137,8 +140,15 @@ static int init_once(void) {
     if (api < VK_API_VERSION_1_3) { VRED("Vulkan instance %u.%u: the replay needs 1.3", VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api)); return 0; }
     uint32_t ne = 0; vk.vkEnumerateInstanceExtensionProperties(NULL, &ne, NULL);
     VkExtensionProperties *ie = calloc(ne ? ne : 1, sizeof *ie); vk.vkEnumerateInstanceExtensionProperties(NULL, &ne, ie);
-    const char *iext[4]; uint32_t niext = 0;
+    const char *iext[8]; uint32_t niext = 0;
+#if defined(ASGARD_LINUX)   // ASGARD: the window is an SDL window (asgard/shim): the surface extensions SDL needs for it (Wayland on Asgard OS)
+    { Uint32 n = 0; const char *const *sx = SDL_Vulkan_GetInstanceExtensions(&n); int all = sx && n && n <= 6;
+      for (Uint32 i = 0; all && i < n; i++) all = has_ext(ie, ne, sx[i]);
+      if (all) { for (Uint32 i = 0; i < n; i++) iext[niext++] = sx[i]; V.has_android_surface = 1; }
+      else VRED("the instance lacks SDL's surface extensions (%s): no window", SDL_GetError()); }
+#else
     if (has_ext(ie, ne, VK_KHR_SURFACE_EXTENSION_NAME) && has_ext(ie, ne, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME)) { iext[niext++] = VK_KHR_SURFACE_EXTENSION_NAME; iext[niext++] = VK_KHR_ANDROID_SURFACE_EXTENSION_NAME; V.has_android_surface = 1; }
+#endif
     free(ie);
     const char *layer = "VK_LAYER_KHRONOS_validation"; uint32_t nlayer = 0;
     const char *ve = getenv("DM_VK_VALIDATE");

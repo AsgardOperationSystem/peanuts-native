@@ -1,0 +1,13 @@
+# Asgard OS (aarch64, glibc) cross toolchain in the build container: Asgard's clang (aarch64-asgard-clang) with its sysroot
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(T /work/build/AsgardOS-SM8550.aarch64/toolchain)
+set(CMAKE_SYSROOT ${T}/aarch64-asgardos-linux-gnu/sysroot)
+set(CMAKE_C_COMPILER /port/asgard/aarch64-asgard-clang)
+set(CMAKE_CXX_COMPILER /port/asgard/aarch64-asgard-clang++)
+set(CMAKE_ASM_COMPILER /port/asgard/aarch64-asgard-clang)
+set(CMAKE_AR ${T}/bin/aarch64-asgardos-linux-gnu-ar)
+set(CMAKE_RANLIB ${T}/bin/aarch64-asgardos-linux-gnu-ranlib)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
