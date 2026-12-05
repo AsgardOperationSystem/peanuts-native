@@ -87,7 +87,8 @@ def begin(profile_map, mains, resume=None):
     global _RUN
     clear()
     if argv() is None: return False
-    if not os.path.isfile(profile_map):
+    # ASGARD: ASGARD_OOZ_DERIVED=1, a derived profile (a version the repository profile has no tables for): pack_android.py checks the split against that profile's map
+    if not os.path.isfile(profile_map) and os.environ.get('ASGARD_OOZ_DERIVED') != '1':
         print(f'split: the profile has no shader_map.tsv to check the ooz decoder against: Oodle streams go to the game\'s own decoder', flush=True)
         os.environ['DM_SPLIT_DECODER_OFF'] = '1'; return False
     rf = _refused_file()

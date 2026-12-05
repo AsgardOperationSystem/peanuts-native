@@ -1025,6 +1025,31 @@ def ooz_split_checked(ooz, g, tmp, ver=None):
 # PEANUTS end
 
 
+# ASGARD begin: the ooz worker's split of a version the profile has no tables for (a derived profile), checked against the repository profile's map instead.
+# ASGARD_OOZ_DERIVED=1 asks for it. Every shader the two versions share is checked by its key as ooz_split_checked checks them all; the shaders only this
+# version has are not checked (an Oodle stream has no checksum). The split counts only when at least OOZ_DERIVED_SHARED of its keys are in the reference, and
+# they are at least that share of the reference's (a split that decoded nothing, only main's shaders, is refused): a decoder that decodes the shared streams
+# right decodes the others with the same code, and one that decodes wrongly misses most keys. ooz_split.begin lets the worker decode for it
+OOZ_DERIVED_SHARED = 0.5
+
+
+def ooz_derived_ref(g):
+    """-> the repository profile's shader_map.tsv for a derived profile when ASGARD_OOZ_DERIVED is set, else None"""
+    ref = REPO / 'dm' / 'games' / g.id / 'shader_map.tsv'
+    return ref if os.environ.get('ASGARD_OOZ_DERIVED') == '1' and ref.is_file() and ref.resolve() != (g.dir / 'shader_map.tsv').resolve() else None
+
+
+def ooz_derived_checked(ooz, ref, tmp):
+    want, have = map_keys(ref), map_keys(tmp / 'shader_map.tsv')
+    shared = have & want
+    if not have or len(shared) < OOZ_DERIVED_SHARED * len(have) or len(shared) < OOZ_DERIVED_SHARED * len(want):   # most of the split, and most of the profile's
+        raise Error(f'the shaders decoded with the ooz Oodle decoder ({ooz}) for this version share only {len(shared):,} of {len(have):,} keys with the profile\'s '
+                    f'{ref} of {len(want):,} (at least {OOZ_DERIVED_SHARED:.0%} of each needed): the decoder may have decoded streams wrongly; its output is not used (the split is in {tmp})')
+    print(f'shaders: decoded with the ooz worker ({ooz}) for a version the profile has no tables for; checked against {ref}: {len(shared):,} of the split\'s '
+          f'{len(have):,} shaders are the profile\'s by key; {len(have - shared):,} only this version has are not checked; {len(want - have):,} of the profile\'s are not in it', flush=True)
+# ASGARD end
+
+
 # PEANUTS begin: what a split that lacks shaders of the profile's map says. The map's rows name the file each shader comes from; shaders whose files the game
 # files do not have, in a dump without add-on content, may be DLC that was not imported, which "another version or incomplete" did not say (2026-11-15). No game
 # is known to need this: the case it was written for, Mario Kart 8 Deluxe's 135 of 29,785, was the shaders of another listed version (may_lack above, checked
@@ -1110,7 +1135,8 @@ def split_shaders(a, g, vdir, pkg, parts=None, aoc=(), nros=None):   # parts: th
     env.update(peanuts_env('split'))   # PEANUTS: as the phone's split (PackService): the direct scan
     # PEANUTS: DM_OODLE_OOZ (the PC builder's worker from the open-source ooz decoder, dm/third_party/ooz) decodes in place of the game's own decoder, so its
     # split counts only against a profile's map (ooz_split_checked below); a game without one is not split with it at all
-    if (ooz := env.get('DM_OODLE_OOZ')) and not (g.dir / 'shader_map.tsv').is_file():
+    ooz_ref = ooz_derived_ref(g) if (ooz := env.get('DM_OODLE_OOZ')) and not (g.dir / 'shader_map.tsv').is_file() else None   # ASGARD
+    if ooz and not ooz_ref and not (g.dir / 'shader_map.tsv').is_file():
         raise Error(f'DM_OODLE_OOZ is set ({ooz}), and the profile {g.id} has no shader_map.tsv to check the ooz decoder\'s output against: this game\'s shaders are not decoded with it')
     # a program n > 0 (--program) keeps its shaders in the application's add-ons: a Switch 2 Edition's NVN2 archives are in its add-on (Wonder's 010015100B515001)
     r = subprocess.run([py, str(SPLIT), str(rd), str(ed / 'main'), str(tmp / 'pkg'),
@@ -1118,7 +1144,8 @@ def split_shaders(a, g, vdir, pkg, parts=None, aoc=(), nros=None):   # parts: th
     if r.returncode: raise Error(f'shader_split.py exit code {r.returncode}')
     if not map_keys(tmp / 'shader_map.tsv') and not no_nvn_shaders(g): raise Error(empty_split(g, rd, tmp))   # PEANUTS: no shader read is a failure, not an empty library
     ver = getattr(a, 'pack_ver', None)   # PEANUTS: the dump's version (main), for the shaders only another listed version has (may_lack)
-    if ooz: ooz_split_checked(ooz, g, tmp, ver)   # PEANUTS: the ooz decoder's output is taken only when the split's keys are the profile's
+    if ooz_ref: ooz_derived_checked(ooz, ooz_ref, tmp)   # ASGARD: a derived profile, against the repository profile's map
+    elif ooz: ooz_split_checked(ooz, g, tmp, ver)   # PEANUTS: the ooz decoder's output is taken only when the split's keys are the profile's
     want: set[str] = set(); have: set[str] = set()   # PEANUTS(upstream-candidate): no profile table means no absent keys.
     if (g.dir / 'shader_map.tsv').is_file():
         want, have = map_keys(g.dir / 'shader_map.tsv'), map_keys(tmp / 'shader_map.tsv')
