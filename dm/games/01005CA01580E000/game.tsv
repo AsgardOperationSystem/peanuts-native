@@ -39,7 +39,7 @@ shader_note	Persona 5 Royal shaders
 # The rewritten modules require 76 MB, more than the default 64 MB deducted from the pool.
 mem_used	0x4c00000
 
-# PEANUTS: hold the present-interval field at 60 (hle_fpslock.c, the "Persona 5 Royal present interval" row for main d4b150b2...)
+# Frame rate: the reviewed FPSLocker code plan below (DM_FPSLOCKER_PLAN). The host once also had a present-interval row for this main; the plan always took precedence, so it was removed.
 # ---- Frame rate ----
 fps_target	60
 
