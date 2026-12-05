@@ -509,6 +509,32 @@ def feature_request():
     }
 
 
+def host_gap():
+    return {
+        'name': 'Core fix request',
+        'description': 'A game works only with a profile key or option (for example tex_flush_upload). Ask for the fix in the core so '
+                       'every game gets it',
+        'labels': ['host-gap'],
+        'body': [
+            md('A game profile makes a game better than on the console; it should never be what makes the game work. When a game needs a key '
+               'or a DM_ switch to draw or run correctly, the cause is in the shared core, and this form asks for that fix so every game gets it '
+               '(peanuts/docs/ARCHITECTURE.md). You can keep the key in your profile pull request meanwhile: link this issue in it. The '
+               'maintainer reads these in the triage pass. '
+               f'{LANGUAGE}\n'),
+            line('game', 'Game', 'Its name, title ID and version, as its card or sheet shows them.', 'Super Mario Odyssey, 0100000000010000, 1.4.1',
+                 required=True),
+            line('workaround', 'Key or switch that makes it work', 'The game.tsv key or DM_ switch, and its value.', 'tex_flush_upload on',
+                 required=True),
+            text('without', 'What happens without it', 'What you see or hear, and where in the game.', required=True),
+            line('device', 'Device and GPU driver', 'Device, chip, Android version, and the driver (Turnip and its version, or the system driver).',
+                 'AYN Thor Pro, Snapdragon 8 Gen 2, Android 13, Turnip 27.0.0-R2', required=True),
+            line('pr', 'Profile pull request', 'Its number, if there is one.', '#1234'),
+            text('log', 'Log, if you can', 'Drag in the log of a run without the key (hold the game\'s cover, Storage, Share log).'),
+            checks('rules', 'Rules', [("My post has no game files, keys, firmware or links to them, and doesn't ask for any.", True)]),
+        ],
+    }
+
+
 def question():
     return {
         'name': 'Question, device report or development topic',
@@ -550,6 +576,7 @@ FILES = {
     '2_build_problem.yml': with_notice(build_problem),
     '3_setup_problem.yml': with_notice(setup_problem),
     '4_builder_problem.yml': with_notice(builder_problem),
+    '5_core_fix_request.yml': host_gap,
     '6_feature_request.yml': with_notice(feature_request),
     '7_question.yml': with_notice(question),
 }

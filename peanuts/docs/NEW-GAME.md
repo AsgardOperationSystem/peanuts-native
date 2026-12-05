@@ -116,6 +116,9 @@ Then:
 - In `game.tsv`, set `name` (the game's name), `ipa`, the `build` row's display version (the `?` after `v<version>`) and `shader_note`. Replace the header comments with what the profile is. Leave the shader keys and the tables as the tools wrote them: their bytes are in the shader library's stamp.
 - Write the note, `dm/games/<TITLE ID>/README.md`: status, builds, shaders, memory, found on this game, open. Add its row to the games table in `dm/games/README.md`.
 - Check: `python dm/tools/tests/test_docs.py` (every profile has a note and a row) and `bash peanuts/scripts/check-profiles.sh`.
+- A key that makes the game work rather than better is a core problem. The ledger in `dm/tools/docs_patches.py` marks most of them
+  `goal: host` (for example `tex_flush_upload`; a few host keys such as `gpu_timestamps` are game facts). Keep the key in your profile
+  for now, and open a "Core fix request" issue if none exists for it yet (ARCHITECTURE.md).
 
 ## 5. Pack
 

@@ -1,0 +1,56 @@
+# Game IDs that shared code names today (peanuts/scripts/check_game_ids.py). This list only shrinks: each row is a game
+# that a profile key or a profile row should describe instead (peanuts/docs/ARCHITECTURE.md). path	id	kind
+android/app/src/main/java/dev/nxnative/android/ScreenMode.java	010055D009F78000	title
+android/app/src/main/java/dev/nxnative/android/ScreenMode.java	01006BB00C6F0000	title
+android/app/src/main/java/dev/nxnative/android/ScreenMode.java	0100F7E00C70E000	title
+android/app/src/main/java/dev/peanuts/build/GameEnv.java	01006BB00C6F0000	title
+android/app/src/main/java/dev/peanuts/ui/FontGate.java	01006B601380E000	title
+android/app/src/main/java/dev/peanuts/ui/FontGate.java	01008CF01BAAC000	title
+dm/gfx/vk_android/vka_present.c	01007A2027548000	title
+dm/host/hle_fpslock.c	38f59cbda2eb9c44b72f94c4d25935a2	build of 010018E011D92000
+dm/host/hle_fpslock.c	3c10ec35c5ef4c3686b4053afb0e58e7	build of 010056B015FE8000
+dm/host/hle_fpslock.c	464512b32a94dd3b6517a5b5d711d0d0	build of 0100C49025D3E000
+dm/host/hle_fpslock.c	570dc9f1750fa7ea9df20b95b482d039	build of 0100C49025D3E000
+dm/host/hle_fpslock.c	799d1061182c1302e08e706b84ce76e5	build of 010029B0118E8000
+dm/host/hle_fpslock.c	79e5950ffa85acf63e28c9aec051eac2	build of 0100DCA0064A6000
+dm/host/hle_fpslock.c	909e904af78ac1b8deefe97ab2ccdb51	build of 01006BB00C6F0000
+dm/host/hle_fpslock.c	94ceae325c205c4b9d6f7235552f28fd	build of 0100000011D90000
+dm/host/hle_fpslock.c	98397a10419894652f372d4dc1b6fc2c	build of 0100B8E016F76000
+dm/host/hle_fpslock.c	9f221e1afa65ba5443e955158ab97da8	build of 01008CF01BAAC000
+dm/host/hle_fpslock.c	a16802625e7826bf83b6f9708e475b91	build of 01008DB008C2C000
+dm/host/hle_fpslock.c	a3b75bcd3311385aeed67fbeeb79cbb7	build of 0100ABF008968000
+dm/host/hle_fpslock.c	c9a3dd7702075ecd90101f4555389582	build of 0100B04011742000
+dm/host/hle_fpslock.c	d4b150b29a931cd381e2a30318fc299f	build of 01005CA01580E000
+dm/host/hle_uemalloc.c	feae83dc9e9fb34c77d0a62f1fa9ae9f	build of 0100ACD0163D0000
+dm/host/loader.c	277178b7dba1b6d4949a84778d4abc58	build of 0100F2C0115B6000
+dm/host/loader.c	4b159f0f7a360669738390ee8657b4f0	build of 01007300020FA000
+dm/tools/android_replay.py	040074A01BF12000	title
+dm/tools/check_thread_cuts.py	010038B015560000	title
+dm/tools/check_thread_cuts.py	01006BB00C6F0000	title
+dm/tools/lint_c.py	010015100B514000	title
+peanuts/scripts/dropped.py	0400486024DEC000	title
+peanuts/scripts/issue_forms.py	010015100B514000	title
+peanuts/scripts/peanuts_build.py	01001F5010DFA000	title
+peanuts/scripts/peanuts_build.py	01003E601E324000	title
+peanuts/scripts/peanuts_build.py	010051C0134F8000	title
+peanuts/scripts/peanuts_build.py	01005270232F2000	title
+peanuts/scripts/peanuts_build.py	0100606026F12000	title
+peanuts/scripts/peanuts_build.py	010069C01AB82000	title
+peanuts/scripts/peanuts_build.py	0100739018020000	title
+peanuts/scripts/peanuts_build.py	01008F6008C5E000	title
+peanuts/scripts/peanuts_build.py	01009720213B0000	title
+peanuts/scripts/peanuts_build.py	0100A3D008C5C000	title
+peanuts/scripts/peanuts_build.py	0100A7C01B792000	title
+peanuts/scripts/peanuts_build.py	0100AD80208A8000	title
+peanuts/scripts/peanuts_build.py	0100F43008C44000	title
+peanuts/scripts/peanuts_build.py	0100F4300BF2C000	title
+peanuts/scripts/peanuts_build.py	0100F7E00C70E000	title
+scripts/wiki_games_table.py	040015100B514001	title
+scripts/wiki_games_table.py	0400380020056000	title
+scripts/wiki_games_table.py	0400486024DEC000	title
+scripts/wiki_games_table.py	040074A01BF12000	title
+scripts/wiki_games_table.py	04007EF01F8AE000	title
+scripts/wiki_games_table.py	0400A3A01EE4C000	title
+scripts/wiki_games_table.py	0400C3F00006E000	title
+scripts/wiki_games_table.py	0400D4201C6EA000	title
+scripts/wiki_games_table.py	0400E88025B1A000	title

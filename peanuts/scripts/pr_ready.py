@@ -32,6 +32,7 @@ Usage:  pr_ready.py [--base <ref>] [--body <file>] [--impact] [<head>]
 Exit 0 when nothing must be fixed, 1 when something must, 2 on a usage or git error.
 """
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -133,6 +134,13 @@ def git(*a, stdin=None):
     """git's output as text, line endings kept (a CRLF line must stay visible)"""
     r = subprocess.run(['git', *a], capture_output=True, input=stdin and stdin.encode())
     if r.returncode: raise RuntimeError(r.stderr.decode('utf-8', 'replace').strip() or f'git {a[0]} failed')
+    return r.stdout.decode('utf-8', 'replace')
+
+
+def git_grep(*a):
+    """git grep's output, or nothing when nothing matches (exit 1 is not an error here)"""
+    r = subprocess.run(['git', 'grep', *a], capture_output=True)
+    if r.returncode > 1: raise RuntimeError(r.stderr.decode('utf-8', 'replace').strip() or 'git grep failed')
     return r.stdout.decode('utf-8', 'replace')
 
 
@@ -480,6 +488,116 @@ def impact_analysis(base, head):
     return lines
 
 
+# The modular guardrails (peanuts/docs/ARCHITECTURE.md, "Guardrails"): warnings for one release, then must-fix
+CHAIN_FALLBACK = re.compile(r'^dm/gfx/tools/(dmsh_[^/]+(/.*)?|vk_android_(build|spv|delta|spvn)\.py|vk_android_spv_native/spvn\.c)$'
+                            r'|^dm/gfx/nvn/dmsh_abi(_vk)?\.h$|^dm/third_party/ryujinx/src/Ryujinx\.Graphics\.Shader/')
+CHAIN_LISTS = (('dm/gfx/tools/dmsh_chain.py', 'FILES'), ('dm/gfx/tools/vk_android_build.py', 'VK_FILES'))
+REWRITER_LIST = ('scripts/pack_android.py', 'REWRITER')
+SHARED_RUNTIME = re.compile(r'^dm/(host|gfx/vk_android|gfx/nvn)/')
+TESTED_LINE = re.compile(r'(?im)^\W*(tested on|regress(ion)?( check| run)?)\b')
+IMPACT_TABLE = re.compile(r'(?ism)\bimpact\b.*^\s*\|.*\|')
+NOT_SWITCHES_RE = re.compile(r'NOT_SWITCHES\s*=\s*\{([^}]*)\}')
+
+
+def listed_files(rev, path, name, base_dir):
+    """Paths named by a Python list constant (and its += lines) in <rev>:<path>, resolved from base_dir; entries ending in / are prefixes"""
+    if not blob_exists(rev, path): return None
+    out = []
+    for l in git('show', f'{rev}:{path}').splitlines():
+        if l.lstrip().startswith('#'): continue
+        if re.match(rf'\s*{name}\s*(\+?=)', l) or (out and l.startswith(' ' * 4) and "'" in l and not l.strip().startswith('#')):
+            for q in re.findall(r"'([^']+)'", l.split('#', 1)[0]):
+                if '/' in q or q.endswith(('.py', '.h', '.c', '.cs')):
+                    out.append(os.path.normpath(os.path.join(base_dir, q)).replace(os.sep, '/') + ('/' if q.endswith('/') else ''))
+        elif out and not l.startswith((' ', name)): break
+    return out
+
+
+def in_list(p, entries):
+    return any(p == e or (e.endswith('/') and p.startswith(e)) for e in entries)
+
+
+def switch_keys(rev):
+    """game.tsv keys that docs_patches.py must classify: the ones game.py header() reads with a default, less NOT_SWITCHES"""
+    if not blob_exists(rev, 'dm/games/game.py'): return set()
+    src = git('show', f'{rev}:dm/games/game.py')
+    src = src[src.find('def header('):]
+    src = re.split(r'\n(?=\S)', src)[0]
+    keys = set(re.findall(r'g\.(?:get|words)\(\s*[\'"](\w+)[\'"]\s*,\s*[\'"][^\'"]*[\'"]\s*\)', src))
+    if blob_exists(rev, 'dm/tools/docs_patches.py'):
+        m = NOT_SWITCHES_RE.search(git('show', f'{rev}:dm/tools/docs_patches.py'))
+        if m: keys -= set(re.findall(r"'(\w+)'", m.group(1)))
+    return keys
+
+
+def ledger_keys(rev):
+    if not blob_exists(rev, 'dm/tools/docs_patches.py'): return set()
+    text = git('show', f'{rev}:dm/tools/docs_patches.py')
+    i = text.find('SWITCH_BINDING')
+    return set(re.findall(r"^\s*\(\s*'(\w+)'\s*,", text[i:], re.M)) if i >= 0 else set()
+
+
+def guard_findings(base, head, body=None):
+    """Warnings for the modular contract: game IDs added to shared code, switch keys without a user or a ledger row, shared runtime
+    changes that need the maintainer's multi-game check, shader chain changes without a per-game impact table"""
+    warn = []
+    status = dict(reversed(l.split('\t', 1)) for l in git('diff', '--no-renames', '--name-status', f'{base}...{head}').splitlines())
+    files = parse(git('diff', '-U0', '--no-renames', '--no-color', '--no-ext-diff', f'{base}...{head}'))
+    paths = [p for p in files if status.get(p) != 'D']
+    mb = git('merge-base', base, head).strip()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import check_game_ids as ids
+    shared = [p for p in paths if ids.is_shared(p)]
+    if shared:
+        builds = {}
+        for l in git_grep('-I', '-e', '^build', head, '--', ':(top)dm/games/*/game.tsv').splitlines():
+            m = re.match(r'[^:]+:dm/games/([0-9A-Fa-f]{16})/game\.tsv:(.*)$', l)
+            if m:
+                for b in ids.BUILD_ROW.findall(m.group(2)): builds[b] = m.group(1).upper()
+        keep, src = set(), mb if blob_exists(mb, ids.ALLOWLIST) else head   # the merge-base's list: a pull request cannot allow itself
+        if blob_exists(src, ids.ALLOWLIST):
+            for l in git('show', f'{src}:{ids.ALLOWLIST}').splitlines():
+                if l.strip() and not l.startswith('#'): keep.add(tuple(l.split('\t')[:2]))
+        for p in shared:
+            for _, n, ident, kind, code in ids.ids_in(p, files[p][1], builds):
+                if (p, ident) not in keep:
+                    warn.append(('gameid', f'{p}:{n}: {kind} {ident} in shared code: put it in the game\'s profile as a key or row instead;'
+                                           f' shared code never names a game ({ids.ALLOWLIST} lists the ones still to move): {code[:80]}'))
+    new_keys = sorted(known_game_keys(head) - known_game_keys(mb))
+    if new_keys:
+        users = {k: False for k in new_keys}
+        for l in git_grep('-I', '-h', '-o', '-E', '^[a-z][a-z0-9_]*', head, '--', ':(top)dm/games/*/game.tsv').splitlines():
+            if l in users: users[l] = True
+        need_row, rows = switch_keys(head), ledger_keys(head)
+        for k in new_keys:
+            if not users[k]:
+                warn.append(('key', f'new key {k}: no profile sets it; a key lands with the first profile that uses it'))
+            if k in need_row and k not in rows:
+                warn.append(('key', f'new key {k}: no ledger row in dm/tools/docs_patches.py SWITCH_BINDING (what, now, goal, purpose, why);'
+                                    ' goal host needs the condition that removes it and the owner\'s OK, goal game needs the game to boot'
+                                    ' without it; or ask for a core fix with the "Core fix request" issue form'))
+    chain_entries = []
+    for path, name in CHAIN_LISTS:
+        got = listed_files(head, path, name, os.path.dirname(os.path.dirname(path)))
+        if got: chain_entries += got
+    rewriter = listed_files(head, REWRITER_LIST[0], REWRITER_LIST[1], 'dm/tools') or []
+    is_chain = (lambda p: in_list(p, chain_entries)) if chain_entries else (lambda p: bool(CHAIN_FALLBACK.match(p)))
+    profiles = any(PROFILE.match(p) for p in paths)   # with a profile the split rule already sends the PR back
+    def real_change(p):
+        return any(t.strip() and not t.strip().startswith(('//', '/*', '*', '#')) for _, t in files[p][1]) or bool(files[p][2])
+    runtime = [p for p in paths if (SHARED_RUNTIME.match(p) or is_chain(p) or in_list(p, rewriter)) and not TESTS.search(p) and real_change(p)]
+    if runtime and not profiles and not (body and TESTED_LINE.search(body)):
+        warn.append(('regress', f'shared runtime change ({", ".join(runtime[:3])}{", ..." if len(runtime) > 3 else ""}): list in the PR body the'
+                                ' games you ran it on and what you saw ("Tested on: ..."); the maintainer adds the multi-game check (the standard'
+                                ' set) before it lands. A fix made for one game ships on for every game; if it cannot, it needs a ledger row'
+                                ' with the condition that removes it and the owner\'s OK, or it does not land'))
+    chain = [p for p in paths if is_chain(p)]
+    if chain and not (body and IMPACT_TABLE.search(body)):
+        warn.append(('chain', f'shader chain change ({", ".join(chain[:3])}): the PR body needs a per-game impact table (which games\''
+                              ' shader entries change and how many; pr_ready.py --impact names the games the change reaches, add the counts)'))
+    return warn
+
+
 def report(base, head, mb, nfiles, fix, warn, impact):
     lines = [f'pr_ready: {head} against {base} (merge-base {mb[:8]}, {git("rev-list", "--count", f"{base}..{head}").strip()} commits, {nfiles} files)']
     for title, fs in ((f'must fix ({len(fix)}):', fix), (f'warnings ({len(warn)}):', warn)):
@@ -525,7 +643,8 @@ def main(argv):
         w3 = author_findings(base, head)
         f4, w4 = script_findings(base, head, mb)
         impact = impact_analysis(base, head)
-        fix += f2 + f4; warn = w1 + warn + w3 + w4
+        w5 = guard_findings(base, head, body)
+        fix += f2 + f4; warn = w1 + warn + w3 + w4 + w5
     except RuntimeError as e:
         print(f'pr_ready: {e}', file=sys.stderr); return 2
     print(report(base, head, mb, nfiles, fix, warn, impact))

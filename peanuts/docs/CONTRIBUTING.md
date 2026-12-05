@@ -52,7 +52,9 @@ The procedure once the chain has moved, in order:
 
 ## A new-game pull request
 
-A new-game pull request adds one game's profile and nothing else. Read NEW-GAME.md for the steps.
+A new-game pull request adds one game's profile and nothing else. Read NEW-GAME.md for the steps, and ARCHITECTURE.md for what a
+profile may hold: if your game only works with a key that hides a core problem (most ledger `goal: host` keys, such as
+`tex_flush_upload`), keep it for now, open a "Core fix request" issue if none exists yet, and link it in the pull request.
 
 Before you open it
 - Base it on the `dev` branch, never on `main`. Rebase on it; do not merge it in.
