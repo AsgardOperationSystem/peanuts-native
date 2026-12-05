@@ -22,6 +22,19 @@ DUMPS=
 [ -f "$H/env.txt" ] && { set -a; . "$H/env.txt"; set +a; }
 [ -f "$G/game.env" ] && { set -a; . "$G/game.env"; set +a; }
 [ -n "$DUMPS" ] || { echo "peanuts: DUMPS= is not set in $G/game.env" >&2; exit 1; }
+# Asgard's per-game options (the entry's X-Asgard-Emulator=peanuts, PORT-2): each one set in the game's Settings > Emulator options >
+# Peanuts Native is exported as DM_<NAME> ("peanuts fps target" = DM_FPS_TARGET), over env.txt and game.env; unset ones keep those
+# files' values and the defaults below. The names are the image's catalogue's (es_features.cfg, "peanuts <name>").
+FEATURES=${ASGARD_FEATURES:-/usr/share/asgard/es_features.cfg}
+if [ -n "$ASGARD_GAME" ] && [ -f "$FEATURES" ]; then
+  opts=$( [ -f /etc/profile ] && . /etc/profile >/dev/null 2>&1
+    sed -n 's/^ *<feature name="peanuts \([a-z0-9 ]*\)">$/\1/p' "$FEATURES" | while read -r name; do
+      key=$(echo "$name" | tr ' ' _)
+      value=$(get_setting "peanuts_$key" "$ASGARD_SYSTEM" "$ASGARD_GAME" 2>/dev/null)
+      case $value in ''|*[!0-9A-Za-z._-]*) ;; *) echo "DM_$(echo "$key" | tr a-z A-Z)=$value" ;; esac
+    done)
+  for kv in $opts; do export "$kv"; echo "peanuts: $kv (Asgard's per-game option)" >&2; done
+fi
 d DM_ROMFS "nsp:$DUMPS"
 d DM_NX_KEYS "$D/keys/prod.keys"
 d DM_SAVE "$H/save/$ID"
@@ -31,7 +44,7 @@ d DM_AOC_DIR "$H/aoc/$ID"
 d DM_FONT_DIR "$D/fonts"
 d DM_CTL "$H/ctl.txt"
 d DM_VK_PSO_ASYNC 2
-d DM_OPMODE handheld
+d DM_OPMODE 0   # handheld (the host reads a number: 1 docked)
 export HOME="$H" TMPDIR="$H/cache"
 LOG="$H/logs/$ID-$(date +%Y%m%d-%H%M%S).log"
 ls -t "$H/logs/$ID"-*.log 2>/dev/null | tail -n +11 | while read -r f; do rm -f "$f"; done   # the last ten runs
