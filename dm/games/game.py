@@ -14,6 +14,11 @@ from typing import cast   # PEANUTS(upstream-candidate): regex results validated
 HERE = Path(__file__).resolve().parent
 
 
+# Memory keys almost every profile repeats (mem_stack in 214 of 218, app_pool in 200 when this was written): a profile states them only when it
+# differs (peanuts/docs/ARCHITECTURE.md P2). A profile that has the row keeps it.
+KEY_DEFAULTS = {'mem_stack': '0x10000000', 'app_pool': '0xCD500000'}
+
+
 class Game:
     def __init__(self, d):
         self.dir = Path(d).resolve(); self.id = self.dir.name; self.rows = []
@@ -27,6 +32,7 @@ class Game:
     def get(self, key, default=None):
         r = self.values(key)
         if r: return '\t'.join(r[0])
+        if default is None and key in KEY_DEFAULTS: return KEY_DEFAULTS[key]
         if default is None: raise KeyError(f'{self.dir / "game.tsv"} has no key {key}')
         return default
 
