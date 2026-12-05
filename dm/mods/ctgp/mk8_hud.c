@@ -7,10 +7,10 @@
 //   H_SPEED  the part's update (main+0x512e0c, every frame) ends in a tail call of the game's text setter (main+0x8adc54, pane x0, UTF-16 text x1); the host
 //            gives it the speedometer's pane and the speed, or no pane (the setter then returns at once) while the number shown is still right.
 // The song's title and composer (CTGP Deluxe's song box) show above the lap counter for some seconds when a race's music starts and when it is switched: two
-// text panes the port adds to that layout (T_SongName_00, T_SongAuthor_00) and the texts of its romfs/Peanuts/songs.tsv (hle_mk8_cups.c), set through H_SPEED's
+// text panes the port adds to that layout (T_SongName_00, T_SongAuthor_00) and the texts of its romfs/Peanuts/songs.tsv (mk8_cups.c), set through H_SPEED's
 // tail call, one text a frame.
 // The main menu (after L+R at the title) shows a line of the port's, who made it, in the game's language: the cups table's "menutext <pane> <label>"
-// (hle_mk8_cups.c), a text pane the port added to the menu's layout (mn_TopMenuNX_00) and a game text it added in every language's message.sarc. The
+// (mk8_cups.c), a text pane the port added to the menu's layout (mn_TopMenuNX_00) and a game text it added in every language's message.sarc. The
 // menu's set-up (main+0x4d7ba4) fills each small button's text with find (main+0x8ad8e8), text of a label (main+0x8adb88) and set (main+0x8adc54);
 // its last such block runs a second time for the port's pane:
 //   H_MENU_MAIN   after the set-up registers its own layout (bl main+0x8bbf04, x20 its handle): the host keeps the handle
@@ -19,12 +19,12 @@
 //                 layout), or the replaced instructions and on
 // The race music: the sound parameters' music rows (+0x78 of [[main+0x12f9d98]] + 0xa0, 32 bytes a track) are read by the track ID kept in a stack slot
 // and checked against their count (cmp wI, wC): H_BGMROW gives an extra track its sound bank track's row (mk8_cups_sound_row), in the register and the slot;
-// its own music is then served in that row's stream's place (dm_rom_redirect, hle_mk8_cups.c). The race map's rows (place and size by track and view, Common/Mush/UI.bin,
+// its own music is then served in that row's stream's place (cups_rom_redirect, mk8_cups.c). The race map's rows (place and size by track and view, Common/Mush/UI.bin,
 // +0xf8) are read the same way; an extra track reads the row most tracks share (MAP_TRACK's): the default row, with no scale and no place, put its map big in the middle
 // The race music's second version (CTGP Deluxe's B), live: D-pad down in a race switches between a track's music and its B (when the mod has one). The race
 // music controller's update (main+0x9e148, every frame) returns through the music manager's play (main+0x79dfc: manager x0, music x1, flag w2), which plays a
 // music only when it is not the sound playing. The manager holds the race's two musics (main+0x7fcb8 fills them: the laps' at +0x260, the last lap's at +0x328);
-// a switch plays the other one first, the next frame the one that was playing (the files of the version chosen, dm_rom_redirect); every other frame the play
+// a switch plays the other one first, the next frame the one that was playing (the files of the version chosen, cups_rom_redirect); every other frame the play
 // gets a manager that is muted (it returns at once):
 //   H_BGMCTRL    the update's start (mov x19, x0): the host keeps the controller (its manager at +0x880)
 //   H_BGMSWITCH  the update's epilogue: the play's arguments
@@ -35,8 +35,7 @@
 // The cup select's trophy (main+0x479d98): its picture is 3 a cup, for the game's 24 cups (mn_L_Trophy_00's TrophyChange): H_TROPHY gives an extra cup (cup in w9)
 // the pictures of one of them (mk8_cups_trophy_cup). H_TROPHY_BLOCK: the save's block (ldr xD, [x0, #0x188]) the won trophy is written to and the shown one read from, an
 // extra cup's is the host's (mk8_cups_trophy_block)
-#include "hle.h"
-#include "dm_input.h"
+#include "ctgp.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -44,14 +43,14 @@
 
 enum { H_FIND, H_SPEED, H_MENU_MAIN, H_MENU_LABEL, H_MENU_NEXT, H_BGMROW, H_BGMCTRL, H_BGMSWITCH, H_RENAME_LABEL, H_RENAME, H_TROPHY, H_TROPHY_BLOCK };
 enum { MENU_LABEL = 0x894, MENU_X1 = 0x3f0 };   // the last button's text label; the instruction H_MENU_NEXT stands for: add x1, x19, #0x3f0
-int mk8_cups_menu_text(const char **pane, uint32_t *label);   // hle_mk8_cups.c
-int mk8_cups_sound_row(int id);                                // hle_mk8_cups.c
-int mk8_cups_trophy_cup(int cup);                              // hle_mk8_cups.c, as the next
+int mk8_cups_menu_text(const char **pane, uint32_t *label);   // mk8_cups.c
+int mk8_cups_sound_row(int id);                                // mk8_cups.c
+int mk8_cups_trophy_cup(int cup);                              // mk8_cups.c, as the next
 uint64_t mk8_cups_trophy_block(uint64_t block, int cup);
 enum { MAP_TRACK = 75 };   // the first Booster track: the map row 43 of the game's 99 race tracks have
-int mk8_cups_music_switch(const char *playing);   // hle_mk8_cups.c
+int mk8_cups_music_switch(const char *playing);   // mk8_cups.c
 enum { SONG_LEN = 64 };
-int mk8_cups_song(const char *playing, int own, uint16_t title[SONG_LEN], uint16_t author[SONG_LEN]);   // hle_mk8_cups.c, as the next two
+int mk8_cups_song(const char *playing, int own, uint16_t title[SONG_LEN], uint16_t author[SONG_LEN]);   // mk8_cups.c, as the next two
 unsigned mk8_cups_race_serial(void);
 int mk8_cups_music_version(void);
 #define SONG_SECONDS 6
@@ -84,7 +83,7 @@ static int64_t seconds(void) { if (g_clock) return g_clock(); struct timespec t;
 static __thread uint64_t t_pending_part, t_pending_molec;   // between the two passes of a part's lookup
 static __thread uint64_t t_menu_layout; static __thread uint32_t t_menu_label; static __thread int t_menu_pass;   // the main menu's set-up
 
-static uint8_t *main_base(void) { for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) return g_mod[i].base; return NULL; }
+static uint8_t *main_base(void) { return ctgp_main(NULL); }
 static uint64_t (*g_main)(void) = NULL;   // the tests give main's base of their own
 static uint64_t base(void) { return g_main ? g_main() : (uint64_t)(uintptr_t)main_base(); }
 static uint64_t rd(uint64_t a) { return a && !(a & 7) ? *(const uint64_t *)(uintptr_t)a : 0; }
@@ -254,4 +253,4 @@ static void hud_gate(uint64_t *regs, int param) {
     }
 }
 
-__attribute__((constructor)) static void mk8_hud_attach(void) { gate_obs_set(OBS_MK8_HUD, hud_gate); }
+void mk8_hud_attach(void) { ctgp_host->gate("OBS_MK8_HUD", OBS_MK8_HUD, hud_gate); }   // mod_ctgp.c's init

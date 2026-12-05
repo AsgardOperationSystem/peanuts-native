@@ -1,18 +1,14 @@
-// PEANUTS: Mario Kart 8 Deluxe 4.0.1's race HUD speedometer and main menu line (hle_mk8_hud.c): the second pane lookup of the lap and coin part's set-up,
+// PEANUTS: Mario Kart 8 Deluxe 4.0.1's race HUD speedometer and main menu line (dm/mods/ctgp/mk8_hud.c): the second pane lookup of the lap and coin part's set-up,
 // the text its update hands the game's text setter, and the main menu set-up's second pass for the port's line, against a synthetic part, stack and race manager chain.
-#include "../hle_mk8_hud.c"
+#include "t_host.h"
+#include "../mk8_hud.c"
 #include <assert.h>
 
-static module_t test_modules[1];
-module_t *g_mod = test_modules;
-int g_nmod;
-static void (*g_gate)(uint64_t *, int);
-void gate_obs_set(int id, void (*fn)(uint64_t *, int)) { if (id == OBS_MK8_HUD) g_gate = fn; }
 
 static void reg_frame(uint64_t *r) { memset(r, 0, 100 * sizeof *r); }
 uint64_t mk8_cups_trophy_block(uint64_t block, int cup) { return cup >= 25 ? 0x7000 + (uint64_t)cup : block; }
-int mk8_cups_trophy_cup(int cup) { return cup >= 25 ? cup - 25 : cup; }   // hle_mk8_cups.c
-int mk8_cups_sound_row(int id) { return id >= 123 ? 40 : id; }   // hle_mk8_cups.c: an extra track reads its bank track's row (here 40)
+int mk8_cups_trophy_cup(int cup) { return cup >= 25 ? cup - 25 : cup; }   // mk8_cups.c
+int mk8_cups_sound_row(int id) { return id >= 123 ? 40 : id; }   // mk8_cups.c: an extra track reads its bank track's row (here 40)
 
 // The music and map rows' reads: an extra track's index becomes its bank track's (the map's: the usual row's), in the register and in the stack slot it is read from again
 static void test_bgm_row(void) {
@@ -49,8 +45,7 @@ static void test_trophy(void) {
     cup = 23; reg_frame(r); r[0] = (uint64_t)(uintptr_t)user; r[20] = (uint64_t)(uintptr_t)&cup; g_gate(r, H_TROPHY_BLOCK | 8 << 4); assert(r[8] == 0x4000);
 }
 
-static uint64_t g_btn; static int g_switch_ok;   // player 1's buttons (hle_hid.c); whether the race's music has a second version (hle_mk8_cups.c)
-void dm_pad_raw(uint32_t *npad, uint64_t *buttons, int32_t axes[4]) { (void)npad; (void)axes; if (buttons) *buttons = g_btn; }
+static int g_switch_ok;   // player 1's buttons are t_buttons (t_host.h); whether the race's music has a second version (mk8_cups.c)
 static unsigned g_serial = 1; static int g_version, g_has_song, g_has_last;   // the race, its music's version, whether the mod has its song and a last lap's own
 unsigned mk8_cups_race_serial(void) { return g_serial; }
 int mk8_cups_music_version(void) { return g_version; }
@@ -71,25 +66,25 @@ static void test_bgm_switch(void) {
     memcpy(mgr + MGR_LAST_LAP + MUSIC_ARCHIVE, &arch, 8); memcpy(mgr + MGR_LAST_LAP + MUSIC_SOUND, &sf, 8);
 #define UPDATE() do { reg_frame(r); r[0] = (uint64_t)(uintptr_t)ctrl; g_gate(r, H_BGMCTRL); reg_frame(r); r[2] = 9; g_gate(r, H_BGMSWITCH); } while (0)
 #define MUTED() (r[0] == (uint64_t)(uintptr_t)g_no_mgr && ((const uint8_t *)(uintptr_t)rd(r[0] + 0x28))[0xa8] && r[2] == 0)
-    g_switch_ok = 1; g_btn = 0; UPDATE(); assert(MUTED());
-    g_btn = BGM_BUTTON; UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAST_LAP && r[2] == 0);   // the last lap's music first
+    g_switch_ok = 1; t_buttons = 0; UPDATE(); assert(MUTED());
+    t_buttons = BGM_BUTTON; UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAST_LAP && r[2] == 0);   // the last lap's music first
     UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAPS);   // still held: the laps' again, in the version chosen
     UPDATE(); assert(MUTED());   // held: no second switch
-    g_btn = 0; UPDATE(); assert(MUTED());
+    t_buttons = 0; UPDATE(); assert(MUTED());
     memcpy(mgr + MGR_MUSIC + MUSIC_SOUND, &sf, 8);   // on the last lap: the laps' music first, then the last lap's
-    g_btn = BGM_BUTTON; UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAPS); UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAST_LAP);
-    g_btn = 0; UPDATE(); assert(MUTED());
-    g_switch_ok = 0; g_btn = BGM_BUTTON; UPDATE(); assert(MUTED());   // a music without a second version
-    g_btn = 0; UPDATE(); g_switch_ok = 1;
-    uint64_t other = 0x5555; memcpy(mgr + MGR_MUSIC + MUSIC_SOUND, &other, 8); g_btn = BGM_BUTTON; UPDATE(); assert(MUTED());   // not a race music (the start, the goal)
-    g_btn = 0; UPDATE(); memcpy(mgr + MGR_MUSIC + MUSIC_SOUND, &sn, 8);
-    memset(mgr + MGR_LAST_LAP + MUSIC_SOUND, 0, 8); g_btn = BGM_BUTTON; UPDATE(); assert(MUTED());   // the other music has no sound
-    g_btn = 0; UPDATE(); memcpy(mgr + MGR_LAST_LAP + MUSIC_SOUND, &sf, 8);
-    g_btn = BGM_BUTTON; UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAST_LAP); g_btn = 0;   // the race ends before the second play: it expires
+    t_buttons = BGM_BUTTON; UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAPS); UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAST_LAP);
+    t_buttons = 0; UPDATE(); assert(MUTED());
+    g_switch_ok = 0; t_buttons = BGM_BUTTON; UPDATE(); assert(MUTED());   // a music without a second version
+    t_buttons = 0; UPDATE(); g_switch_ok = 1;
+    uint64_t other = 0x5555; memcpy(mgr + MGR_MUSIC + MUSIC_SOUND, &other, 8); t_buttons = BGM_BUTTON; UPDATE(); assert(MUTED());   // not a race music (the start, the goal)
+    t_buttons = 0; UPDATE(); memcpy(mgr + MGR_MUSIC + MUSIC_SOUND, &sn, 8);
+    memset(mgr + MGR_LAST_LAP + MUSIC_SOUND, 0, 8); t_buttons = BGM_BUTTON; UPDATE(); assert(MUTED());   // the other music has no sound
+    t_buttons = 0; UPDATE(); memcpy(mgr + MGR_LAST_LAP + MUSIC_SOUND, &sf, 8);
+    t_buttons = BGM_BUTTON; UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAST_LAP); t_buttons = 0;   // the race ends before the second play: it expires
     memset(ctrl + CTRL_MGR, 0, 8); for (int i = 0; i < 8; i++) { UPDATE(); assert(MUTED()); }
-    memcpy(ctrl + CTRL_MGR, &m, 8); UPDATE(); assert(MUTED()); g_btn = BGM_BUTTON; UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAST_LAP); UPDATE(); assert(r[1] == m + MGR_LAPS); g_btn = 0;
-    memset(ctrl + CTRL_MGR, 0, 8); g_btn = BGM_BUTTON; UPDATE(); assert(MUTED());   // no manager
-    g_btn = 0; UPDATE(); assert(MUTED());
+    memcpy(ctrl + CTRL_MGR, &m, 8); UPDATE(); assert(MUTED()); t_buttons = BGM_BUTTON; UPDATE(); assert(r[0] == m && r[1] == m + MGR_LAST_LAP); UPDATE(); assert(r[1] == m + MGR_LAPS); t_buttons = 0;
+    memset(ctrl + CTRL_MGR, 0, 8); t_buttons = BGM_BUTTON; UPDATE(); assert(MUTED());   // no manager
+    t_buttons = 0; UPDATE(); assert(MUTED());
 }
 
 // The main menu's play buttons: Online Play and Wireless Play show Peanuts' names; every other label's text is the game's
@@ -104,7 +99,7 @@ static void test_rename(void) {
     reg_frame(r); r[0] = 0x2000; r[19] = 2109; g_gate(r, H_RENAME | 1 << 4); assert(r[0] == 0x2000);   // LAN Play: the game's
 }
 
-static int g_menu_on;   // the cups table's menutext row (hle_mk8_cups.c's answer)
+static int g_menu_on;   // the cups table's menutext row (mk8_cups.c's answer)
 int mk8_cups_menu_text(const char **pane, uint32_t *label) { if (!g_menu_on) return 0; *pane = "T_PortBy_00"; *label = 12600; return 1; }
 
 // The main menu's set-up: the layout handle kept, the last button block once more for the port's pane and label, then the game's own way on
@@ -175,6 +170,7 @@ static void test_song(uint8_t *part) {
 
 int main(void) {
     uint64_t r[100];
+    mk8_hud_attach(); assert(g_gate && t_gate_number == OBS_MK8_HUD);   // as the library's init: its gate
     g_main = test_main; g_clock = test_clock;
     static uint8_t part[0x100] __attribute__((aligned(8))), part2[0x100] __attribute__((aligned(8)));
     uint64_t anims = 0xA11A; memcpy(part + PART_ANIMS, &anims, 8); part[PART_PLAYER] = 2;

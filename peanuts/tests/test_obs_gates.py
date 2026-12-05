@@ -1,5 +1,5 @@
 """Observation gate numbers are append-only (peanuts/obs-gates.tsv, peanuts/docs/ARCHITECTURE.md P4): a pack keeps the numbers it was rewritten with, so the
-host and the rewriter must never renumber or reuse one. The C enum (dm/host/dm.h) and the Python copies (patch_nso.py, nso_code.py) agree with the pinned list."""
+host and the rewriter must never renumber or reuse one. The C enums (dm/host/dm.h, a mod library's dm/mods/<name>/*.h) and the Python copies (patch_nso.py, nso_code.py) agree with the pinned list."""
 import re
 import unittest
 from pathlib import Path
@@ -14,7 +14,7 @@ def pinned():
 
 def c_gates():
     out = {}
-    for f in sorted(REPO.glob('dm/host/*.h')):
+    for f in sorted(REPO.glob('dm/host/*.h')) + sorted(REPO.glob('dm/mods/*/*.h')):   # a mod library's gates are in its own header (dm/host/dm_mod.h)
         for n, v in re.findall(r'\b(OBS_[A-Z0-9_]+)\s*=\s*(\d+)', f.read_text(encoding='utf-8', errors='replace')):
             if n != 'OBS_MAX': out[n] = int(v)
     return out
@@ -42,7 +42,7 @@ class ObsGates(unittest.TestCase):
         for n, v in c_gates().items():
             if n in pin: self.assertEqual(v, pin[n], f'{n} renumbered: a pack keeps its gate numbers, append a new one instead')
             else: self.assertNotIn(v, used, f'{n} = {v} reuses a pinned or retired number; take a new one and add it to peanuts/obs-gates.tsv')
-        for n in pin: self.assertIn(n, c_gates(), f'{n} is pinned but gone from dm/host: keep its number retired in peanuts/obs-gates.tsv')
+        for n in pin: self.assertIn(n, c_gates(), f'{n} is pinned but gone from dm/host and dm/mods: keep its number retired in peanuts/obs-gates.tsv')
 
     def test_python_copies_match(self):
         c = c_gates()

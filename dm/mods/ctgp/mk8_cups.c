@@ -3,15 +3,14 @@
 // through the observation gates of its patches.py (dm/games/0100152000022000/patches.py says where and why), each a site of one kind below: the host computes the game's own
 // value, or an extra cup's or track's. Without a cups table there are no extra cups, and every gate gives the game's own value. The Booster Course Pass is never touched: its
 // cups keep the pass's answer, and an extra cup holds the mod's tracks under their own IDs and folders.
-#include "hle.h"
+#include "ctgp.h"
+#include <errno.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-int dm_aoc_usable(int index);   // hle_fs.c
 
 // At most 16 extra cups (25-40), as many as CTGP Deluxe has: the limits in the gates' checks (the rows' generator). The save keeps a cup's Grand Prix rank and trophy as a byte in
 // rows of 32 a class (main+0x8670b4 reads +0x588 + class * 0x20 + cup); the extra cups' are the host's (TROPHY_STRIDE): the game took a save with a byte in one of their places
@@ -30,12 +29,12 @@ typedef struct {
     mk8_track_t track[MAX_TRACKS];
     uint8_t cup[MAX_CUPS][0x80];                                 // the game's cup entry layout: up to 8 tracks of {ID, platform prefix label or -1, name label, flag}
     int32_t race_map[MAX_TRACKS][2], arena_map[MAX_TRACKS][2];   // the game's track -> {cup, place} entries
-    char menu_pane[24]; uint32_t menu_label;                     // a text pane of the main menu's layout and the game text it shows (hle_mk8_hud.c); none: ""
+    char menu_pane[24]; uint32_t menu_label;                     // a text pane of the main menu's layout and the game text it shows (mk8_hud.c); none: ""
 } mk8_cups_t;
 static mk8_cups_t g;
 static uint64_t g_obj;            // the game's course object (cup table at +0, maps at +0xC80 and +0x1058)
 static int g_has_pass, g_page;   // the cup select's page: 0 the base cups, 1 the pass's, 2 and up the extra cups, 12 a page
-static _Atomic int g_race_id = -1;   // the track of the race being loaded or run (the course sound's set-up, K_SOUND): its music (dm_rom_redirect)
+static _Atomic int g_race_id = -1;   // the track of the race being loaded or run (the course sound's set-up, K_SOUND): its music (cups_rom_redirect)
 static pthread_once_t g_table_once = PTHREAD_ONCE_INIT;   // the cups table loads once, at the first course object or main menu
 
 static int extra_cup(int64_t c) { return c >= BASE_CUPS && c < BASE_CUPS + g.ncups; }
@@ -113,7 +112,7 @@ int mk8_cups_parse(const char *text, const char *track_list, mk8_cups_t *c) {
     return 0;
 }
 
-static uint8_t *main_base(void) { for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) return g_mod[i].base; return NULL; }
+static uint8_t *main_base(void) { return ctgp_main(NULL); }
 
 // The first cups table in the mods' folders (DM_ROMFS_OVERLAY, the first folder wins as for any file)
 static void load_table(void) {
@@ -162,7 +161,7 @@ static void rec_make(uint8_t *e, uint64_t base, int64_t stride, int k) {
     }
 }
 // What an extra track's ghost list entry holds is kept in a file of the player's own save (UserSave); its record is made of that entry as the game makes its own (rec_rebuild).
-// hle_fs.c calls dm_save_commit_extra before a save's working folder becomes the save, so the file is committed with the game's files; it is read back from the save the first time
+// hle_fs.c calls cups_save_commit_extra (the hook, through dm/host/hle_mod.c) before a save's working folder becomes the save, so the file is committed with the game's files; it is read back from the save the first time
 // an entry is made. An entry is found again by its place in the save object (main+0x8aceb4 returns that object: [[[[main+0x12fb388]]+0x28]+0x190]+0x810; the ghost list
 // [[save+0x160]+0x188]) and by its track's folder. Pointers in an entry are kept relative to the entry (its string's buffer) or to main (vtables); tag 0 keeps a word as it is
 #define REC_FILE "peanuts_extra_cups.bin"
@@ -203,7 +202,7 @@ static uint64_t tt_base(uint64_t base, uint64_t sp, uint64_t *shift) {
     if (t == 0 || t == CLASS_SIZE) return save + STAFF_TABLE + t;
     return g_user_block && (c == 0 || c == CLASS_SIZE) ? g_user_block + c : base;
 }
-static void main_range(uint64_t *lo, uint64_t *hi) { *lo = *hi = 0; for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) { *lo = (uintptr_t)g_mod[i].base; *hi = *lo + g_mod[i].size; } }
+static void main_range(uint64_t *lo, uint64_t *hi) { uint64_t n; uint8_t *b = ctgp_main(&n); *lo = (uintptr_t)b; *hi = b ? *lo + n : 0; }
 static void rec_pack(rec_saved_t *s, const uint8_t *e, int64_t stride) {   // an entry -> its saved form
     uint64_t lo, hi; main_range(&lo, &hi);
     memcpy(s->data, e, (size_t)stride); memset(s->tag, 0, sizeof s->tag);
@@ -315,7 +314,7 @@ uint64_t mk8_cups_trophy_block(uint64_t block, int cup) {
 }
 // Hidden from the game (hle_fs.c's directory lists): at boot it deletes the files of its save it does not know (main+0x8a3fd0) and commits that. The records file, and the extra tracks'
 // ghosts: sg or fg and their position's three digits, of which the game reads two. They are committed with the records file, which no other game's save has
-int dm_save_hidden(const char *f) {
+static int cups_save_hidden(const char *f) {
     if (!strcmp(f, REC_FILE)) return 1;
     if (strlen(f) != 9 || (f[0] != 's' && f[0] != 'f') || f[1] != 'g' || strcmp(f + 5, ".dat")) return 0;
     for (int i = 2; i < 5; i++) if (f[i] < '0' || f[i] > '9') return 0;
@@ -324,7 +323,7 @@ int dm_save_hidden(const char *f) {
     return d && !access(path, F_OK);
 }
 // Before UserSave's commit: the save's records file again, the entries made in this run in their saved form and the others as read
-void dm_save_commit_extra(const char *name, const char *work_dir) {
+static void cups_save_commit_extra(const char *name, const char *work_dir) {
     if (!g.ntracks || strcmp(name, "UserSave")) return;
     uint64_t save = g_save_object();
     pthread_mutex_lock(&g_rec_lock);
@@ -360,12 +359,12 @@ static void set_cmp(uint64_t *regs, uint32_t a, uint32_t b) {   // the flags of 
     regs[NZCV] = (uint64_t)((r >> 31) << 31 | (uint32_t)(r == 0) << 30 | (uint32_t)(a >= b) << 29 | (((a ^ b) & (a ^ r)) >> 31) << 28);
 }
 
-// The sound parameters' row of a track (hle_mk8_hud.c, the music's rows): an extra track's is its sound bank track's (the game has none for it, and its default
+// The sound parameters' row of a track (mk8_hud.c, the music's rows): an extra track's is its sound bank track's (the game has none for it, and its default
 // row has no music: the race was silent); any other track's is its own
 int mk8_cups_trophy_cup(int cup) { return extra_cup(cup) ? cup - BASE_CUPS : cup; }   // the cup whose trophy pictures a cup's shows: an extra cup has none of its own
 int mk8_cups_sound_row(int id) { return extra_id(id) ? g.track[id - BASE_IDS].standin : id; }
 
-// The race music's second version (CTGP Deluxe's B: some of its tracks have pBGM_<name>_B_N / _B_F beside their own), switched live in a race (hle_mk8_hud.c
+// The race music's second version (CTGP Deluxe's B: some of its tracks have pBGM_<name>_B_N / _B_F beside their own), switched live in a race (mk8_hud.c
 // restarts the music). While switched, an extra track's streams are the version chosen. It resets at each race's course sound set-up (K_SOUND)
 static _Atomic int g_music_b;
 
@@ -482,7 +481,7 @@ int mk8_cups_song(const char *playing, int own, uint16_t title[SONG_MAX], uint16
 // track is raced, a course stream (Audio/Resource/Stream/pBGM_<name>_N.bfstm, or _F for the last lap) is the extra track's own of the same kind,
 // pBGM_<folder>_N / _F (the port keeps CTGP's under the track's folder name), or after a switch (mk8_cups_music_switch) its second, pBGM_<folder>_B_N / _B_F.
 // hle_fs.c serves it only when a mod folder has it. NULL: the path as asked
-const char *dm_rom_redirect(const char *rest) {
+static const char *cups_rom_redirect(const char *rest) {
     static __thread char alt[256];
     const char *p = rest, *name; size_t len; char kind;
     while (*p == '/') p++;
@@ -498,7 +497,7 @@ const char *dm_rom_redirect(const char *rest) {
     return alt;
 }
 
-// The main menu's text pane and its label (hle_mk8_hud.c): 1 when the cups table has one. The menu can come before the first course object, so the table loads here too
+// The main menu's text pane and its label (mk8_hud.c): 1 when the cups table has one. The menu can come before the first course object, so the table loads here too
 int mk8_cups_menu_text(const char **pane, uint32_t *label) {
     pthread_once(&g_table_once, load_table);
     if (!g.menu_pane[0]) return 0;
@@ -657,4 +656,9 @@ static void cups_gate(uint64_t *regs, int param) {
     }
 }
 
-__attribute__((constructor)) static void mk8_cups_attach(void) { gate_obs_set(OBS_MK8_CUPS, cups_gate); }
+// The host's side (mod_ctgp.c's init): the gate, and the three hooks, which the host asks only while this library is open
+void mk8_cups_attach(void) {
+    static const dm_mod_hooks_t hooks = {.rom_redirect = cups_rom_redirect, .save_commit_extra = cups_save_commit_extra, .save_hidden = cups_save_hidden};
+    ctgp_host->gate("OBS_MK8_CUPS", OBS_MK8_CUPS, cups_gate);
+    ctgp_host->hooks(&hooks);
+}

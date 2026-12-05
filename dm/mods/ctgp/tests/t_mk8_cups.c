@@ -1,20 +1,11 @@
-// PEANUTS: Mario Kart 8 Deluxe 4.0.1's extra cups (hle_mk8_cups.c): the cups table a mod port writes, and every gate kind against a synthetic course object, record table
+// PEANUTS: Mario Kart 8 Deluxe 4.0.1's extra cups (dm/mods/ctgp/mk8_cups.c): the cups table a mod port writes, and every gate kind against a synthetic course object, record table
 // and register frame. Without a table every gate must give the game's own value.
-#include "../hle.h"
-static void *t_x18;
-#undef dm_slot_get
-#define dm_slot_get(s) ((s) == 18 ? t_x18 : (void *)0)
-#include "../hle_mk8_cups.c"
+#include "t_host.h"
+#include "../mk8_cups.c"
 #include <assert.h>
 #include <unistd.h>
 #include <sys/stat.h>
 
-static module_t test_modules[1];
-module_t *g_mod = test_modules;
-int g_nmod;
-static void (*g_gate)(uint64_t *, int);
-void gate_obs_set(int id, void (*fn)(uint64_t *, int)) { if (id == OBS_MK8_CUPS) g_gate = fn; }
-int dm_aoc_usable(int index) { (void)index; return 0; }
 
 static int P(int kind, int a, int b, int c, int d) { return kind | a << 4 | b << 9 | c << 14 | d << 19; }   // a gate's parameter, as the rows' generator writes it
 static const char *LIST = "Invalid , Gu_Menu , Test , R01, R02, R03, R04, R05, R06, R07, R08, R09, R10, R11, R12, R13, R14, Gu_MarioCircuit , Gu_DossunIseki";   // IDs -1.. 17
@@ -124,7 +115,7 @@ static void test_gates(int with_table) {
             reg_frame(r); r[GATE_SP] = (uint64_t)(uintptr_t)fsp - 16; r[8] = 25; g_gate(r, P(K_PAGE, 3, 0, 0, 0)); assert(g_page == look[i].page && (int)r[8] == look[i].w8);
         }
         // the cursor on a button without a cup goes to a cup of its page; anywhere else, and while the page turns, a function that returns at once
-        static uint8_t code[16]; test_modules[0] = (module_t){.name = "main", .base = code}; g_nmod = 1;
+        static uint8_t code[16]; t_main = code;
         static uint64_t scr[0x5b0 / 8], mgr[0x40 / 8], button[12][0x3d8 / 8]; uint32_t *cur = (uint32_t *)((uint8_t *)mgr + 0x30);
         scr[0x1b0 / 8] = (uint64_t)(uintptr_t)mgr; *(uint32_t *)((uint8_t *)scr + 0x124) = 1; *(uint32_t *)((uint8_t *)scr + 0x1a8) = 1u << 31;
         for (int i = 0; i < 12; i++) { scr[0x4c0 / 8 + i] = (uint64_t)(uintptr_t)button[i]; *(int32_t *)((uint8_t *)button[i] + 0x3d0) = i < 4 ? 37 + i : -1; }
@@ -137,7 +128,7 @@ static void test_gates(int with_table) {
             reg_frame(r); r[19] = (uint64_t)(uintptr_t)scr; g_gate(r, P(K_PAGE, 5, 0, 0, 0)); assert(r[8] == cursor[i].at && *(uint32_t *)((uint8_t *)scr + 0x5a8) == cursor[i].at);
         }
         *cur = 11; g_page = 3; *(uint32_t *)((uint8_t *)scr + 0x124) = 4; reg_frame(r); r[19] = (uint64_t)(uintptr_t)scr; g_gate(r, P(K_PAGE, 4, 0, 0, 0)); assert(r[8] == (uint64_t)(uintptr_t)code + 0x8ade84);
-        g_nmod = 0;
+        t_main = NULL;
         g_page = 0; setenv("DM_COOP", "1", 1);   // local wireless play: never the extra cups
         page_turn(0, 11); assert(page_button(12) == 12 && g_page == 0);
         reg_frame(r); r[8] = 12; g_gate(r, P(K_PAGE, 3, 0, 0, 0)); assert(r[8] == 12); reg_frame(r); r[19] = (uint64_t)(uintptr_t)screen; g_gate(r, P(K_PAGE, 2, 0, 0, 0)); assert(r[1] == 5);
@@ -156,7 +147,7 @@ static void test_gates(int with_table) {
     if (with_table) {
         const uint8_t *e = (const uint8_t *)(uintptr_t)r[12]; uint64_t p; memcpy(&p, e + 0x88, 8); int32_t mark; memcpy(&mark, e + 0xc, 4);
         // no empty entry: track 124's stand-in (ID 16, position 0), emptied: -1 at +0xc and an empty ghost name, the stand-in's own entry untouched
-        assert(e != recs + 108 * 0x1a0 && e[0] == 0 && p == (uint64_t)(uintptr_t)(e + 0x94) && mark == -1 && e[0x94] == 0 && recs[0x94] == 'g');
+        assert((uintptr_t)e != (uintptr_t)recs + 108 * 0x1a0 && e[0] == 0 && p == (uint64_t)(uintptr_t)(e + 0x94) && mark == -1 && e[0x94] == 0 && recs[0x94] == 'g');
         reg_frame(r); r[9] = 108; r[10] = 0x1a0; r[11] = (uint64_t)(uintptr_t)recs; g_gate(r, P(K_REC, 12, 9, 10, 11)); assert((const uint8_t *)(uintptr_t)r[12] == e);   // the same entry again
         reg_frame(r); r[9] = 107; r[10] = 0x1a0; r[11] = (uint64_t)(uintptr_t)recs; g_gate(r, P(K_REC, 12, 9, 10, 11)); assert(((const uint8_t *)(uintptr_t)r[12])[0] == 1);   // ID 17: position 1
         // a table with an empty entry: the copy is that entry's, its string moved with it
@@ -233,12 +224,12 @@ static void test_records_file(void) {
     for (int i = 0; i < 2 * 96; i++) memset(g_ghosts + i * 0x5c, 0xff, 4);
     uint64_t r[100]; reg_frame(r); r[9] = 107 + 2; r[10] = 0x5c; r[11] = list; g_gate(r, P(K_REC, 12, 9, 10, 11));
     uint8_t *e = (uint8_t *)(uintptr_t)r[12]; int32_t pos = 109, none = -1; memcpy(e, &pos, 4); e[0x24] = 2; e[0x25] = 45;   // a ghost of CT_32's
-    dm_save_commit_extra("CommonSave", dir);
-    assert(dm_save_hidden(REC_FILE) && !dm_save_hidden("userdata.dat") && !dm_save_hidden("sg109.dat"));   // the game's directory lists leave it out
+    cups_save_commit_extra("CommonSave", dir);
+    assert(cups_save_hidden(REC_FILE) && !cups_save_hidden("userdata.dat") && !cups_save_hidden("sg109.dat"));   // the game's directory lists leave it out
     char path[600]; snprintf(path, sizeof path, "%s/%s", dir, REC_FILE); assert(access(path, F_OK) != 0);   // only UserSave carries it
-    dm_save_commit_extra("UserSave", dir); assert(access(path, F_OK) == 0);
+    cups_save_commit_extra("UserSave", dir); assert(access(path, F_OK) == 0);
     // with it the extra tracks' ghosts, of whose three digits the game reads two
-    assert(dm_save_hidden("sg109.dat") && dm_save_hidden("fg170.dat") && !dm_save_hidden("sg15.dat") && !dm_save_hidden("dg109.dat") && !dm_save_hidden("sg1a9.dat"));
+    assert(cups_save_hidden("sg109.dat") && cups_save_hidden("fg170.dat") && !cups_save_hidden("sg15.dat") && !cups_save_hidden("dg109.dat") && !cups_save_hidden("sg1a9.dat"));
     forget_run(); setenv("DM_SAVE", dir, 1);
     reg_frame(r); r[9] = 107 + 2; r[10] = 0x5c; r[11] = list; g_gate(r, P(K_REC, 12, 9, 10, 11)); assert(*(int32_t *)(uintptr_t)r[12] == -1);   // the ghost's file is gone: no entry
     char ghost[600]; snprintf(ghost, sizeof ghost, "%s/sg109.dat", dir); FILE *gf = fopen(ghost, "wb"); assert(gf); fclose(gf); forget_run();
@@ -268,10 +259,10 @@ static void test_records_file(void) {
     int32_t w[7]; memcpy(w, e2, sizeof w); assert(w[0] == -1 && w[3] == -1 && w[4] == 0 && w[5] == 4 && w[6] == 2);
     reg_frame(r); r[9] = 107; r[10] = 0x5c; r[11] = list; g_gate(r, P(K_REC, 12, 9, 10, 11));   // another track: an empty entry, not CT_32's, and nothing to keep
     memcpy(&v, (uint8_t *)(uintptr_t)r[12], 4); assert(v == -1);
-    dm_save_commit_extra("UserSave", dir); forget_run();
+    cups_save_commit_extra("UserSave", dir); forget_run();
     rec_read_saved(); assert(g_nsaved == 1 && g_saved[0].stride == 0x5c);   // CT_32's ghost, and no record
     forget_run(); reg_frame(r); r[9] = 107 + 2; r[10] = 0x5c; r[11] = list; g_gate(r, P(K_REC, 12, 9, 10, 11)); memcpy((uint8_t *)(uintptr_t)r[12], &none, 4);   // the ghost deleted
-    dm_save_commit_extra("UserSave", dir); forget_run();
+    cups_save_commit_extra("UserSave", dir); forget_run();
     r[24] = 0; r[25] = base + 0x198 + 96 * 0x1a0; r[26] = list + 0x2c + 95 * 0x5c; g_gate(r, P(K_PAGE2, 6, 0, 0, 0)); assert(r[24] == 0);   // stays deleted
     remove(path); forget_run();
     // an extra cup's trophies: the host's entry, not the save's block; each user's own, kept in the file and read back; a cup of the game's keeps the save's block
@@ -281,7 +272,7 @@ static void test_records_file(void) {
     uint8_t *x = (uint8_t *)(uintptr_t)mk8_cups_trophy_block(b1, 26); x[0x688 + 2 * 32 + 26] = 2; x[0x588 + 4 * 32 + 26] = 3;
     assert(((uint8_t *)(uintptr_t)mk8_cups_trophy_block(b1, 25))[0x688 + 2 * 32 + 25] == 0 && ((uint8_t *)(uintptr_t)mk8_cups_trophy_block((uint64_t)(uintptr_t)block[0], 26))[0x688 + 2 * 32 + 26] == 0);
     for (int i = 0; i < 0x800; i++) assert(!block[0][i] && !block[1][i]);
-    dm_save_commit_extra("UserSave", dir); assert(access(path, F_OK) == 0); forget_run();
+    cups_save_commit_extra("UserSave", dir); assert(access(path, F_OK) == 0); forget_run();
     for (int u = 0; u < 2; u++) user[u][0x188 / 8] = (uint64_t)(uintptr_t)block2[u];   // another run: the blocks elsewhere
     x = (uint8_t *)(uintptr_t)mk8_cups_trophy_block((uint64_t)(uintptr_t)block2[1], 26); assert(x[0x688 + 2 * 32 + 26] == 2 && x[0x588 + 4 * 32 + 26] == 3 && x[0x688 + 26] == 0);
     remove(path); remove(ghost); assert(!rmdir(dir)); forget_run(); g_save_object = save_object;
@@ -292,13 +283,13 @@ static void test_music(void) {
     assert(mk8_cups_parse(TABLE, LIST, &g) == 0);
     uint64_t r[100]; uint8_t snd[0x500] = {0}; int32_t id = 124; memcpy(snd + 0x494, &id, 4);
     reg_frame(r); r[19] = (uint64_t)(uintptr_t)snd; g_gate(r, P(K_SOUND, 9, 19, 0, 0));   // the course sound's set-up of CT_31's race
-    const char *a = dm_rom_redirect("/Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_N.bfstm");
+    const char *a = cups_rom_redirect("/Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_N.bfstm");
     assert(a && !strcmp(a, "/Audio/Resource/Stream/pBGM_CT_31_N.bfstm"));
-    a = dm_rom_redirect("Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_F.bfstm"); assert(a && !strcmp(a, "Audio/Resource/Stream/pBGM_CT_31_F.bfstm"));
-    assert(!dm_rom_redirect("/Audio/Resource/Stream/BGM_MENU_SINGLE_MULTI.bfstm") && !dm_rom_redirect("/Audio/Resource/Stream/pBGM_WU_OCEAN_REPLAY.bfstm")
-           && !dm_rom_redirect("/Audio/Resource/Stream/pBGM_WU_SNOW_MOUNTAIN_LAP2.bfstm") && !dm_rom_redirect("/Course/CT_31/Course.bars"));
+    a = cups_rom_redirect("Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_F.bfstm"); assert(a && !strcmp(a, "Audio/Resource/Stream/pBGM_CT_31_F.bfstm"));
+    assert(!cups_rom_redirect("/Audio/Resource/Stream/BGM_MENU_SINGLE_MULTI.bfstm") && !cups_rom_redirect("/Audio/Resource/Stream/pBGM_WU_OCEAN_REPLAY.bfstm")
+           && !cups_rom_redirect("/Audio/Resource/Stream/pBGM_WU_SNOW_MOUNTAIN_LAP2.bfstm") && !cups_rom_redirect("/Course/CT_31/Course.bars"));
     id = 40; memcpy(snd + 0x494, &id, 4); g_gate(r, P(K_SOUND, 9, 19, 0, 0));   // a track of the game's own
-    assert(!dm_rom_redirect("/Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_N.bfstm"));
+    assert(!cups_rom_redirect("/Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_N.bfstm"));
 }
 
 // The race music's second version: a switch where the mods have the race's B; the race's own streams then play the version chosen, until the next race
@@ -313,16 +304,16 @@ static void test_music_switch(void) {
     assert(mk8_cups_parse(TABLE, LIST, &g) == 0);
     race(124);   // CT_31, an extra track: the music playing is its bank track's name
     assert(mk8_cups_music_switch("pBGM_WU_FIRST_CIRCUIT_N"));
-    assert(is(dm_rom_redirect("/Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_N.bfstm"), "/Audio/Resource/Stream/pBGM_CT_31_B_N.bfstm"));
-    assert(is(dm_rom_redirect("Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_F.bfstm"), "Audio/Resource/Stream/pBGM_CT_31_B_F.bfstm"));
+    assert(is(cups_rom_redirect("/Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_N.bfstm"), "/Audio/Resource/Stream/pBGM_CT_31_B_N.bfstm"));
+    assert(is(cups_rom_redirect("Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_F.bfstm"), "Audio/Resource/Stream/pBGM_CT_31_B_F.bfstm"));
     assert(mk8_cups_music_switch("pBGM_WU_FIRST_CIRCUIT_F"));   // back to its first version (on the last lap)
-    assert(is(dm_rom_redirect("Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_F.bfstm"), "Audio/Resource/Stream/pBGM_CT_31_F.bfstm"));
+    assert(is(cups_rom_redirect("Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_F.bfstm"), "Audio/Resource/Stream/pBGM_CT_31_F.bfstm"));
     race(123); assert(!mk8_cups_music_switch("pBGM_WU_DOSSUN_N"));   // CT_30 has no B
-    assert(is(dm_rom_redirect("Audio/Resource/Stream/pBGM_WU_DOSSUN_N.bfstm"), "Audio/Resource/Stream/pBGM_CT_30_N.bfstm"));
+    assert(is(cups_rom_redirect("Audio/Resource/Stream/pBGM_WU_DOSSUN_N.bfstm"), "Audio/Resource/Stream/pBGM_CT_30_N.bfstm"));
     race(124); assert(mk8_cups_music_switch("pBGM_WU_FIRST_CIRCUIT_N"));
-    race(124); assert(is(dm_rom_redirect("Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_N.bfstm"), "Audio/Resource/Stream/pBGM_CT_31_N.bfstm"));   // a new race: its first version
+    race(124); assert(is(cups_rom_redirect("Audio/Resource/Stream/pBGM_WU_FIRST_CIRCUIT_N.bfstm"), "Audio/Resource/Stream/pBGM_CT_31_N.bfstm"));   // a new race: its first version
     assert(!mk8_cups_music_switch("BGM_START_GRID_GP") && !mk8_cups_music_switch("pBGM_WU_OCEAN_REPLAY") && !mk8_cups_music_switch(NULL));
-    race(40); assert(!mk8_cups_music_switch("pBGM_WU_OCEAN_N") && !dm_rom_redirect("Audio/Resource/Stream/pBGM_WU_OCEAN_N.bfstm"));   // a track of the game's own keeps its music
+    race(40); assert(!mk8_cups_music_switch("pBGM_WU_OCEAN_N") && !cups_rom_redirect("Audio/Resource/Stream/pBGM_WU_OCEAN_N.bfstm"));   // a track of the game's own keeps its music
     race(-1); assert(!mk8_cups_music_switch("pBGM_WU_OCEAN_N"));   // no race
     for (int i = 0; i < 2; i++) { snprintf(p, sizeof p, "%s/Audio/Resource/Stream/%s.bfstm", dir, b[i]); remove(p); }
     for (int i = 2; i >= 0; i--) { snprintf(p, sizeof p, "%s/%s", dir, sub[i]); rmdir(p); }
@@ -341,8 +332,8 @@ static void test_songs(void) {
     setenv("DM_ROMFS_OVERLAY", dir, 1); assert(mk8_cups_parse(TABLE, LIST, &g) == 0);
     uint16_t t[SONG_MAX], a[SONG_MAX];
     race(40); assert(g_nsongs == 0);   // no language yet
-    dm_rom_redirect("/UI/cmn/menu.sarc"); dm_rom_redirect("UI/EUen/message.sarcx"); assert(!g_lang[0]);
-    dm_rom_redirect("/UI/EUen/message.sarc"); dm_rom_redirect("/UI/EUde/message.sarc"); assert(!strcmp(g_lang, "EUen"));   // the first one is the game's
+    cups_rom_redirect("/UI/cmn/menu.sarc"); cups_rom_redirect("UI/EUen/message.sarcx"); assert(!g_lang[0]);
+    cups_rom_redirect("/UI/EUen/message.sarc"); cups_rom_redirect("/UI/EUde/message.sarc"); assert(!strcmp(g_lang, "EUen"));   // the first one is the game's
     unsigned s = mk8_cups_race_serial(); race(125); assert(g_nsongs == 5 && mk8_cups_race_serial() == s + 1 && !mk8_cups_music_version());
     assert(mk8_cups_song("pBGM_WU_OCEAN_N", 0, t, a) && t16(t, "Ocean") && t16(a, "Someone"));
     assert(mk8_cups_song("pBGM_WU_OCEAN_F", 0, t, a) && t16(t, "Ocean") && !mk8_cups_song("pBGM_WU_OCEAN_F", 1, t, a));   // its last lap has no song of its own
@@ -357,7 +348,8 @@ static void test_songs(void) {
 }
 
 int main(void) {
-    assert(g_gate);
+    mk8_cups_attach();   // as the library's init: its gate and hooks
+    assert(g_gate && t_gate_number == OBS_MK8_CUPS && t_hooks && t_hooks->rom_redirect == cups_rom_redirect && t_hooks->save_hidden == cups_save_hidden && t_hooks->save_commit_extra == cups_save_commit_extra);
     test_parse();
     test_gates(0);
     test_gates(1);
