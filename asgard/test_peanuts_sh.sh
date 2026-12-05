@@ -26,7 +26,7 @@ EOF
 # get_setting <key> <system> <game>: the values a game's options page set, as ROCKNIX's does (a command here, the image's is a function)
 cat > "$T/stub/get_setting" <<'EOF'
 #!/bin/sh
-[ "$2" = steam ] && [ "$3" = "Tears of the Kingdom.desktop" ] || exit 0
+[ -z "$STUB_EMPTY" ] && [ "$2" = steam ] && [ "$3" = "Tears of the Kingdom.desktop" ] || exit 0
 case $1 in peanuts_opmode) echo 1 ;; peanuts_fps_target) echo 30 ;; peanuts_vk_stretch) echo 0 ;; peanuts_vk_fsr) echo '1;touch /tmp/x' ;; esac
 EOF
 chmod +x "$T/stub/get_setting"
@@ -39,8 +39,24 @@ echo "$out" | grep -qx 'DM_VK_STRETCH=0' || fail "the per-game option must win o
 echo "$out" | grep -qx 'DM_RUMBLE=0' || fail "an unset option keeps game.env's value"
 echo "$out" | grep -q '^DM_VK_FSR=' && fail "a value with shell characters must be refused"
 echo "$out" | grep -qx 'DM_ROMFS=nsp:/roms/a b.xci|/roms/u.nsp' || fail "DUMPS"
+echo "$out" | grep -qx 'PEANUTS_BASE_VK_STRETCH=1' || fail "the launch's own value (game.env) is kept for --live"
+echo "$out" | grep -qx 'PEANUTS_BASE_OPMODE=' || fail "an unset one is kept empty"
 sleep 1   # a new log name
 out=$(run env -u ASGARD_GAME)
 echo "$out" | grep -qx 'DM_OPMODE=0' || fail "without Home the default is handheld (0)"
 echo "$out" | grep -qx 'DM_VK_STRETCH=1' || fail "without Home game.env stays"
+echo "$out" | grep -qx "PEANUTS_LIVE=$T/pn/peanuts.sh" || fail "PEANUTS_LIVE"
+
+# --live <pid>: the running game's options into its control file, from its own environment (a stand-in process in the game's folder)
+printf 'name\tx\nfps_target\t60\n' > "$T/pn/games/$ID/pack/game.tsv"
+(cd "$T/pn/games/$ID" && exec env DM_CTL="$T/ctl.txt" ASGARD_SYSTEM=steam "ASGARD_GAME=Tears of the Kingdom.desktop" PEANUTS_BASE_VK_FSR=1 \
+   PEANUTS_BASE_OPMODE= sleep 30) &
+pid=$!
+live() { : > "$T/ctl.txt"; PATH="$T/stub:$PATH" "$@" sh "$T/pn/peanuts.sh" --live $pid; cat "$T/ctl.txt"; }
+out=$(live env)
+[ "$out" = "$(printf 'fps 30\nopmode 1\nenv DM_VK_STRETCH=0\nenv DM_VK_FSR=1')" ] || { kill $pid; fail "live with options set: $out"; }
+out=$(live env STUB_EMPTY=1)
+[ "$out" = "$(printf 'fps 60\nopmode 0\nenv DM_VK_STRETCH=\nenv DM_VK_FSR=1')" ] || { kill $pid; fail "live with none set: $out"; }
+kill $pid
+sh "$T/pn/peanuts.sh" --live 999999999 2>/dev/null && fail "--live of no process must fail"
 echo ok
