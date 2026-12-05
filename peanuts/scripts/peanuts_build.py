@@ -607,7 +607,7 @@ def main():
     ap.add_argument('--nup', help='the .nup to write or reuse; an existing folder: the .nup goes there, named by default (default: beside the first input, "<name> [<titleID>][v<version>].nup")')
     ap.add_argument('--importer', help='nximport_cli to use (default: NX_IMPORTER, else built into peanuts/.build/nximport)')
     ap.add_argument('--force-nup', action='store_true', help='make the .nup again even if it is newer than its inputs')
-    ap.add_argument('--any-version', action='store_true', help='pack even when the profile has no build row for the update')
+    ap.add_argument('--any-version', action='store_true', help='pack even when the profile has no build row for the update, from a profile derived from it (pack_android.py --derive-profile)')
     ap.add_argument('--push', action='store_true', help='copy the pack and the game to the phone with push-pack.py (adb)')
     ap.add_argument('--dest', help='the folder on the phone for the game (default: /sdcard/Peanut Roms/<game name>, or /sdcard/Peanut Roms for a dump)')
     ap.add_argument('--serial', help='the adb serial of the phone (default: the one device adb lists)')
@@ -657,6 +657,9 @@ def main():
         if args.update is not None and '--version' not in pack_extra:
             pack_extra += ['--version', str(parse_version(args.update))]
 
+    # ASGARD: --any-version packs a version the profile has no build row for from a profile derived from it, with its own shader tables (pack_android.py
+    # --derive-profile, as build_ipa_from_nsp.py derives one for iOS and the Mac); the packer derives only when main's build is none of the profile's
+    if args.any_version and '--derive-profile' not in pack_extra: pack_extra.append('--derive-profile')
     if 'DM_UE_DECODE' in pc:   # the folder the split decodes the Unreal archives into, kept beside the shader package and reused while the paks are the same
         ue = target.resolve().parent / f'{app}-work' / 'android-shaders' / 'ue_shaders'
         pc['DM_UE_DECODE'] = str(ue)

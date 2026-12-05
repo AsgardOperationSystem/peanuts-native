@@ -1158,12 +1158,14 @@ def pack_shaders(a, g, work, out, vdir, parts=None, aoc=()):
     dst = out / 'shaders' / name
     stage('checking the saved shaders')  # PEANUTS: build text in the player's words (0.1.8)
     pkg = (a.shader_pkg or work / 'android-shaders' / 'pkg').resolve()
+    adopt_split_tables(g, pkg)   # ASGARD: a derived profile's shader tables are its split's
     current = library_current(lib, g)
     if current and not package_current(lib, pkg):   # PEANUTS: the profile's inputs are the same, the package is not (#670)
         print(f'shaders: {lib} was built from another shader package than {pkg}: building it again', flush=True); current = False
     if not current:
         if a.in_process: raise Error(f'no current shader library {lib}: --in-process does not build one yet (vk_android_build.py starts the translator and spirv-val as programs); --no-shaders packs without')
         if not pkg.is_dir(): split_shaders(a, g, vdir, pkg, parts, aoc, collected_nros(work))   # also into a --shader-pkg folder that is not there yet
+        adopt_split_tables(g, pkg)   # ASGARD
         py = shader_python(a.shader_python)
         print(f'shaders: building the Vulkan library {lib} from {pkg} with {py} (J={a.J}; about 10 minutes on DKB)', flush=True)
         swork = shader_work(a, work); swork.mkdir(parents=True, exist_ok=True)   # PEANUTS(upstream-candidate): beside a --shader-cache folder (shader_work)
@@ -1283,6 +1285,56 @@ def work_dir(out, app):
     return out.parent if out.parent.name.upper() == name.upper() else out.parent / name
 
 
+# ASGARD begin: a version the profile was not brought up on (the base game alone, another update), packed from a profile derived from it, as
+# scripts/build_ipa_from_nsp.py does for iOS and the Mac (derive_profile): the profile's keys as they are, this version's build row, package and shader versions,
+# and no shader tables, so the split makes them from this version's own files (split_shaders: a profile without a shader_map.tsv takes the split's) instead
+# of stopping on the shaders the registered version has and this one lacks. patches.py is left out: its cuts are keyed by the registered builds. The profile
+# goes to <title ID>-work/profile/<title ID>, and DM_GAMES_DIR / DM_GAMES_FIRST point every tool this script starts at it. --derive-profile asks for it
+# (peanuts_build.py's --any-version)
+def derive_profile(g, root, ver, ids, mods, vdir):
+    """g's profile for version ver (a number) whose modules have the build IDs ids, written to root/<title ID>; returns the derived profile (game.load)"""
+    sys.path.insert(0, str(REPO / 'scripts')); import build_ipa_from_nsp as bi   # DERIVED_SKIP, frame_step_builds: the same rules as the iOS builder's
+    pdir, T = root / g.id, '\t'
+    try:
+        sys.path.insert(0, str(REPO / 'dm/tools')); import nacp
+        disp = nacp.version(vdir / 'control/control.nacp') or '?'
+    except Exception: disp = '?'   # a .nup holds no control data
+    row = T.join(['build', f'v{ver}', disp] + [f'{m}={ids[m]}' for m in mods if m in ids])
+    out, put = [f'# Derived from game profile {g.dir} by scripts/pack_android.py --derive-profile for v{ver} ({disp}), a version that profile was not brought up on:',
+                '# its keys as they are, this version\'s build row, and shader tables made from this version\'s own files'], False
+    stubs = bi.frame_step_builds(g.dir / 'patches.py')
+    own_step = not stubs or ids.get('main') in stubs
+    for line in (g.dir / 'game.tsv').read_text(encoding='utf-8').splitlines():
+        k = line.split(T, 1)[0]
+        if not own_step and k == 'fps_target' and line.partition(T)[2].strip() != '0':   # no frame step stub for this main: a cap would run the game at double speed
+            out += ['# the profile has frame step stubs for other builds only: this version\'s main has none, so it keeps the game\'s own step', f'fps_target{T}0']; continue
+        if k in ('build', 'package', 'shader_versions'):
+            if not put: out += [row, f'package{T}v{ver}', f'shader_versions{T}v{ver}']; put = True
+            continue
+        out.append(line)
+    shutil.rmtree(pdir, ignore_errors=True); pdir.mkdir(parents=True)
+    (pdir / 'game.tsv').write_text('\n'.join(out) + '\n', encoding='utf-8')
+    for f in sorted(g.dir.iterdir()):
+        if f.is_file() and f.name not in bi.DERIVED_SKIP: shutil.copyfile(f, pdir / f.name)
+    os.environ['DM_GAMES_DIR'] = os.pathsep.join([str(root)] + [d for d in os.environ.get('DM_GAMES_DIR', '').split(os.pathsep) if d and d != str(root)])
+    os.environ['DM_GAMES_FIRST'] = '1'
+    DERIVED.add(pdir.resolve())
+    d = game.load(g.id)
+    if d.dir.resolve() != pdir.resolve(): raise Error(f'the derived profile {pdir} was written, but the profile loaded is {d.dir}')
+    print(f'derived game profile for v{ver} ({disp}): {pdir}; its shader tables come from this dump', flush=True)
+    return d
+DERIVED = set()   # the derived profile folders this run wrote
+
+
+def adopt_split_tables(g, pkg):
+    """A derived profile takes the shader tables the split made from this dump (beside its package): the library build reads the profile's map, as the iOS
+    builder's derived profile does after its split. Nothing for any other profile, or before the split"""
+    if g.dir.resolve() not in DERIVED: return
+    for f in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv'):
+        if (pkg.parent / f).is_file(): shutil.copyfile(pkg.parent / f, g.dir / f)
+# ASGARD end
+
+
 def commit():   # the packer's commit; DM_PACKER_COMMIT when the repository's tool has none (the phone: no git there, the app passes the commit it was built from)
     try: r = subprocess.run(['git', '-C', str(REPO), 'rev-parse', '--short=12', 'HEAD'], capture_output=True, text=True).stdout.strip()
     except OSError: r = ''
@@ -1318,6 +1370,7 @@ def main():
     ap.add_argument('--shader-pkg', type=Path, help='the Switch shader package to build the library from, split from the dump into it when it is not there (default: <title ID>-work/android-shaders/pkg)')
     ap.add_argument('--shader-python', help='the Python 3.14 (or one with backports.zstd) that runs vk_android_build.py')
     ap.add_argument('-J', type=int, default=8, help='shaders translated at once when the library is built (default 8)')
+    ap.add_argument('--derive-profile', action='store_true', help='a dump whose main is none of the profile\'s builds is packed from a profile derived from it, with shader tables made from its own files (as build_ipa_from_nsp.py derives one)')   # ASGARD
     ap.add_argument('--no-shaders', action='store_true', help='make the pack without the shader library')
     ap.add_argument('--code-only', action='store_true', help='only rewrite the modules (the phone\'s rewrite step): pack.tsv, game.tsv and the shaders stay as they are')
     ap.add_argument('--keep-code', action='store_true', help='do not rewrite: the pack\'s modules must be there with their key files (the phone\'s pack step)')
@@ -1433,6 +1486,7 @@ def main():
         # PEANUTS end
         print(f'{app:016X} {g.get("name", "?")} version {ver}: {vdir}', flush=True)
         for m, known in unregistered(g, ids).items(): print(f'[RED] {m} build {ids[m]} is none of the profile\'s builds ({", ".join(known)}): build-gated cuts do not apply')
+        if a.derive_profile and 'main' in unregistered(g, ids): g = derive_profile(g, work / 'profile', ver, ids, mods, vdir)   # ASGARD: its own shader tables
         if a.keep_code:
             stage('checking the converted code')  # PEANUTS: build text in the player's words (0.1.8)
             # each module needs its rewritten code and, written last by the rewrite, its key: a module without the key is a rewrite that did not finish (or one from before keys)
