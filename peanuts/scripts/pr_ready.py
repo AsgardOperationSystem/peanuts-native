@@ -537,6 +537,19 @@ def ledger_keys(rev):
     return set(re.findall(r"^\s*\(\s*'(\w+)'\s*,", text[i:], re.M)) if i >= 0 else set()
 
 
+def code_form(text):
+    """The Python AST of a file without its docstrings, or None when it does not parse: equal forms mean an edit of comments or docstrings only"""
+    import ast
+    try: tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError): return None
+    for n in ast.walk(tree):
+        body = getattr(n, 'body', None)
+        if isinstance(body, list) and body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], 'value', None), ast.Constant) \
+                and isinstance(body[0].value.value, str):
+            n.body = body[1:] or [ast.Pass()]
+    return ast.dump(tree)
+
+
 def guard_findings(base, head, body=None):
     """Warnings for the modular contract: game IDs added to shared code, switch keys without a user or a ledger row, shared runtime
     changes that need the maintainer's multi-game check, shader chain changes without a per-game impact table"""
@@ -591,6 +604,17 @@ def guard_findings(base, head, body=None):
                                 ' games you ran it on and what you saw ("Tested on: ..."); the maintainer adds the multi-game check (the standard'
                                 ' set) before it lands. A fix made for one game ships on for every game; if it cannot, it needs a ledger row'
                                 ' with the condition that removes it and the owner\'s OK, or it does not land'))
+    equiv_added = [p for p in paths if p.startswith('dm/tools/rewriter_equiv/') and status.get(p) == 'A']
+    for p in paths:
+        if not in_list(p, rewriter) or not p.endswith('.py') or not blob_exists(mb, p): continue
+        old, new = code_form(git('show', f'{mb}:{p}')), code_form(git('show', f'{head}:{p}'))
+        old_bytes = git('show', f'{mb}:{p}')
+        copied = any(re.fullmatch(re.escape(os.path.basename(p)) + r'\.[0-9a-f]{12}', os.path.basename(e)) and git('show', f'{head}:{e}') == old_bytes
+                     for e in equiv_added)   # the copy must hold the merge-base bytes, named <file>.<12 hex>
+        if old is not None and old == new and not copied:
+            warn.append(('rewriter', f'{p}: only comments, docstrings or formatting changed, yet the rewrite key hashes its bytes, so every pack rewrites'
+                                     f' again: add the old bytes as dm/tools/rewriter_equiv/{os.path.basename(p)}.<12 hex of the commit they come from> in this'
+                                     ' PR after checking that the rewrite output stays the same, or leave the edit for the next real change to this file'))
     chain = [p for p in paths if is_chain(p)]
     if chain and not (body and IMPACT_TABLE.search(body)):
         warn.append(('chain', f'shader chain change ({", ".join(chain[:3])}): the PR body needs a per-game impact table (which games\''

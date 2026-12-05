@@ -389,6 +389,27 @@ class PrReady(unittest.TestCase):
         self.commit('a comment in host code')
         self.assertNotIn('regress:', self.run_it()[2])
 
+    def test_guard_rewriter_comment_edit(self):
+        # a comment or docstring edit to a rewriter file re-keys every pack: warn unless the old bytes join rewriter_equiv in the same PR
+        self.write('scripts/pack_android.py', "REWRITER = ('patch_nso.py', 'nso.py')\n")
+        self.write('dm/tools/patch_nso.py', 'def f():\n    """doc"""\n    return 1\n')
+        self.commit('rewriter on the base'); self.git('branch', '-f', 'base')
+        self.write('dm/tools/patch_nso.py', '# a new comment\ndef f():\n    """better doc"""\n    return 1\n')
+        self.commit('comment only')
+        code, _, out = self.run_it()
+        self.assertEqual(code, 0, out)
+        self.assertIn('rewriter: dm/tools/patch_nso.py: only comments, docstrings or formatting changed', out)
+        self.write('dm/tools/rewriter_equiv/patch_nso.py.0123456789ab', 'something else\n')
+        self.commit('a copy with the wrong bytes')
+        self.assertIn('rewriter: dm/tools/patch_nso.py', self.run_it()[2])
+        self.write('dm/tools/rewriter_equiv/patch_nso.py.0123456789ab', 'def f():\n    """doc"""\n    return 1\n')
+        self.commit('with its equivalent copy')
+        self.assertNotIn('rewriter:', self.run_it()[2])
+        self.git('checkout', '-q', '-B', 'pr3', 'base')
+        self.write('dm/tools/patch_nso.py', 'def f():\n    """doc"""\n    return 2\n')
+        self.commit('a real change')
+        self.assertNotIn('rewriter:', self.run_it()[2])
+
 
 if __name__ == '__main__':
     unittest.main()

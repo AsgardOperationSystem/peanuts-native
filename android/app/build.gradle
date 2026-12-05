@@ -666,7 +666,7 @@ if (nxPackEngine == 'native') {
             include 'dm/tools/rewriter_equiv/*'   // earlier rewriter files of identical output: their pack keys still count (pack_android.py EQUIV, RewriteKey)
             nxGames.each { include nxKits == 'remote' ? "dm/games/$it/game.tsv" : "dm/games/$it/**" }   // the profile of each game the APK runs // PEANUTS: remote: its game.tsv only (PackCheck), the rest comes with its build kit
             // PEANUTS: the phone packer needs neither the development notes nor the host's prewarm seeds (assets/profiles or compiled into the host).
-            exclude 'dm/games/*/README.md', 'dm/games/*/vk_prewarm.bin', 'dm/games/*/vk_programs.bin'   // PEANUTS: vk_programs.bin (the .programs asset, below)
+            exclude 'dm/games/*/README.md', 'dm/games/*/vk_prewarm.bin', 'dm/games/*/vk_programs.bin', 'dm/games/*/pc_build.tsv'   // PEANUTS: vk_programs.bin (the .programs asset, below)
             include 'dm/games/*/patches.py'   // every profile's rewriter patches: patch_nso.py lists them all in build_src.sha256, as on the Mac
             exclude 'dm/games/*/mod_ports/**'   // PEANUTS: a mod port comes as its mod kit (nxModKitsAssets below), never with the packer's tools
             include 'dm/gfx/tools/*.py', 'dm/gfx/tools/*.lock', 'dm/gfx/tools/*.metal', 'dm/gfx/tools/*.tsv', 'dm/gfx/tools/dmsh_xlate/Program.cs', 'dm/gfx/tools/dmsh_xlate/*.csproj'
@@ -831,7 +831,7 @@ if (nxGenericHost) {
             def out = kitsOut.get().asFile
             project.delete(out); out.mkdirs()
             def sha = { byte[] b -> java.security.MessageDigest.getInstance('SHA-256').digest(b).encodeHex().toString() }
-            def skip = { String rel -> rel.startsWith('mod_ports/') || rel in ['README.md', 'vk_prewarm.bin', 'vk_programs.bin'] || rel.split('/').any { it in ['__pycache__', '.DS_Store', 'bin', 'obj'] } || rel.endsWith('.py') }   // tools.zip's excludes, and code: patches.py comes only with the APK's tools.zip (Kits.place keeps it)
+            def skip = { String rel -> rel.startsWith('mod_ports/') || rel in ['README.md', 'vk_prewarm.bin', 'vk_programs.bin', 'pc_build.tsv'] || rel.split('/').any { it in ['__pycache__', '.DS_Store', 'bin', 'obj'] } || rel.endsWith('.py') }   // tools.zip's excludes, and code: patches.py comes only with the APK's tools.zip (Kits.place keeps it)
             def time = new GregorianCalendar(1980, 1, 1).timeInMillis
             def rows = []
             nxGames.each { g ->

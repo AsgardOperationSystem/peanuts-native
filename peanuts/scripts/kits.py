@@ -656,13 +656,14 @@ def next_versions(repo, d, games, date=None):
     """A version on top of the notes of each game whose folder changed since its newest version, or whose kit in d is not the one that version stands for: a draft
     with the kind, the sentence, the authors and the pull requests from the commits, to be put in better words before it is committed"""
     out, date = [], date or datetime.date.today().isoformat()
+    kit_skip = rules(repo)['skip_top']   # build.gradle's nxKits skip list (README.md, the seeds, pc_build.tsv)
     rows = read_manifest(one_manifest(d))[1] if Path(d).is_dir() and list(Path(d).glob('kits-[0-9]*.tsv')) else {}
     for g in games:
         p, folder = repo / GAME_NOTES / f'{g}.tsv', f'dm/games/{g}'
         versions = game_notes(repo, g)
         since = git(repo, 'log', '-1', '--format=%H', '--', f'{GAME_NOTES}/{g}.tsv').strip() if versions else ''
         span = [f'{since}..HEAD'] if since else []
-        skip = lambda f: f.endswith(('README.md', '.py')) or f.startswith('mod_ports/')
+        skip = lambda f: f.endswith(('README.md', '.py')) or f.startswith('mod_ports/') or f in kit_skip   # what no kit carries
         commits, changed = [], set()
         for c in git(repo, 'log', '--reverse', '--format=%H', *span, '--', folder).split():
             files = [f[len(folder) + 1:] for f in git(repo, 'diff-tree', '--root', '-r', '--no-commit-id', '--name-only', c, '--', folder).split('\n') if f]

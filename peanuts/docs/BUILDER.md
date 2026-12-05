@@ -102,7 +102,7 @@ A game whose profile (`dm/games/<titleID>/shader_map.tsv`) has `/glslc_capture/`
 
 ## Oodle and Unreal games a PC builds itself
 
-On Linux and macOS (x86-64 or arm64) the builder does that step itself for the games below. Each game's shader keys were checked on a PC against its profile; on arm64 macOS that was FINAL FANTASY RESONANCE, Minecraft Dungeons II and LEGO 2K Drive so far, and the key check below holds there for the others too.
+On Linux and macOS (x86-64 or arm64) the builder does that step itself for the games below. Which games those are is each game's own fact: a `pc_build.tsv` in its profile folder with a `decode` row (`oodle`, `unreal`, or `refuse` and the reason). To add a game, check its keys on a PC as below and add that file; it is not part of the game's kit. Each game's shader keys were checked on a PC against its profile; on arm64 macOS that was FINAL FANTASY RESONANCE, Minecraft Dungeons II and LEGO 2K Drive so far, and the key check below holds there for the others too.
 
 | Game | What the PC does | Checked |
 |---|---|---|

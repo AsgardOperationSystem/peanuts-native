@@ -19,7 +19,8 @@ folder only. This page is the target; the Levels section shows how far the repos
   facts awaiting reclassification; those need no issue.
 - **P4 Versioned seams.** The pack format (`pack.tsv` `format 1`) is never bumped silently; new information goes in optional rows.
   The rewriter key stays a byte hash: an edit that does not change the output adds a verified `dm/tools/rewriter_equiv/` copy in the
-  same pull request. Gate numbers between rewritten code and the host are to be only appended.
+  same pull request. Gate numbers between rewritten code and the host are only appended, never renumbered or reused
+  (`peanuts/obs-gates.tsv`, checked by `peanuts/tests/test_obs_gates.py`).
 - **P5 Shared code never names a game.** No title ID, build ID or game-only branch in shared code. A game's difference is a key or a
   row in its profile. Code for one game's feature (a mod's cups and HUD, for example) is moving to a mod library loaded only for it.
 - **One-game changes in shared code** ship on for every game after the maintainer's multi-game check (the standard set: Hollow
@@ -45,3 +46,5 @@ that L3 reaches zero and L1 shrinks as core gaps are fixed. L1 counts every ledg
 - `regress`: a change to shared runtime code: list in the pull request the games you ran it on; the maintainer adds the multi-game
   check before it lands (a warning, not yet a required check).
 - `chain`: a shader chain change without a per-game impact table in the pull request body (today a text check only).
+- `rewriter`: an edit of only comments, docstrings or formatting to a rewriter file without its `dm/tools/rewriter_equiv/` copy (whose
+  output the author checks is the same), which would make every pack rewrite.

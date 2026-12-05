@@ -303,7 +303,7 @@ class Equivalence(unittest.TestCase):
 
     def test_rules_come_from_build_gradle(self):
         r = kits.rules(REPO)
-        self.assertEqual(r['skip_top'], {'README.md', 'vk_prewarm.bin', 'vk_programs.bin'})
+        self.assertEqual(r['skip_top'], {'README.md', 'vk_prewarm.bin', 'vk_programs.bin', 'pc_build.tsv'})
         self.assertEqual(r['skip_part'], {'__pycache__', '.DS_Store', 'bin', 'obj'})
         x = lambda p: any(e.match(p) for e in r['exclude'])
         self.assertTrue(x(f'dm/games/{A}/README.md') and x(f'dm/games/{A}/vk_prewarm.bin') and x(f'dm/games/{A}/obj/a.tsv') and x(f'dm/games/{A}/a/.gitignore'))
