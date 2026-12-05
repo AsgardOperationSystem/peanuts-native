@@ -1,0 +1,11 @@
+/* What libnxhost.so exports on Asgard OS: android/host/libnxhost.map's list and the shim's window wrapper the front end calls */
+{
+  global:
+    nxhost_main;
+    nxhost_*;
+    peanuts_ovl_block;
+    asgard_window_wrap;
+    asgard_window_sdl;
+  local:
+    *;
+};
