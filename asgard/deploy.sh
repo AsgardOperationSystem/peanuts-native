@@ -15,6 +15,7 @@ mkdir -p "$STAGE/bin/$ID" "$STAGE/fonts" "$STAGE/games/$ID" "$STAGE/keys"
 cp "$HERE/build-thor/$ID/peanuts-linux" "$HERE/build-thor/$ID/libnxhost.so" "$STAGE/bin/$ID/"
 cp "$HERE/asgard/peanuts.sh" "$STAGE/"
 cp "$HERE/dm/third_party/fonts/NotoSans-Regular-subset.ttf" "$STAGE/fonts/standard.ttf"
+"$PY" "$HERE/asgard/add_white_square.py" "$STAGE/fonts/standard.ttf" >/dev/null   # U+25A1, the fallback glyph games look up (Link's Awakening crashes without it)
 cp "$HERE/dm/third_party/fonts/OFL.txt" "$STAGE/fonts/"
 "$PY" "$HERE/dm/tools/make_ext_font.py" "$STAGE/fonts/nintendo_ext.ttf" "$HERE/dm/third_party/fonts/NotoSans-Regular-subset.ttf" >/dev/null
 printf "DUMPS='%s'\n" "$DUMPS" > "$STAGE/games/$ID/game.env.new"
