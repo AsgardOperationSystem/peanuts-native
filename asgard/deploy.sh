@@ -2,12 +2,12 @@
 # Copy Peanuts Native for one game to the AYN Thor: the host (build-thor/<title ID>), peanuts.sh, the shared-font stand-ins, the pack, the keys,
 # the game's game.env and a Home entry. The game's dumps stay where they are on the Thor (game.env names them).
 #   asgard/deploy.sh <title ID> <pack folder> <name> <dumps on the Thor: base[|update]> [<prod.keys>]
-#   THOR=root@192.168.50.30, DEST="/storage/games-external/PC Games/Peanuts Native"
+#   THOR=root@<the Thor> (required), DEST="/storage/games-external/PC Games/Peanuts Native"
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ID=$1; PACK=$2; NAME=$3; DUMPS=$4; KEYS=$5
 [ -n "$DUMPS" ] || { sed -n '2,5p' "$0"; exit 2; }
-THOR=${THOR:-root@192.168.50.30}
+THOR=${THOR:?set THOR=root@<the Thor address>}
 DEST=${DEST:-/storage/games-external/PC Games/Peanuts Native}
 PY=${PY:-$HERE/pn-env/bin/python}
 STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
