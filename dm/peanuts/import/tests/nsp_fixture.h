@@ -130,6 +130,8 @@ typedef struct FxSeg { uint64_t v, len, b; } FxSeg;
 // ---- a compressed data level: img cut into entries (LZ4 blocks of literals, stored, zeros), then the bucket-tree table (16 KiB nodes: the root, then sets of
 // 682 entries of 0x18: virtual offset, physical offset, type, physical size). A base run is one stored entry, so the patch can still map its bytes.
 static int fx_base_no_romfs;   // PEANUTS: set: fx_game's base has no RomFS section (ExeFS only, like a 7 MB stub base) and its update's patch carries every byte itself
+static int fx_code_only_update;   // ASGARD: set: fx_game's update changes only the code: its RomFS is the base's, every byte mapped from it, and its patch carries no data and an
+                                  // empty subsection table (size 0), as Pokémon Legends: Z-A 1.0.1's does (plain bases only)
 static int fx_bad_psize;   // set: the first LZ4 entry's table row claims one byte more than LZ4 can make of the entry (a damaged table)
 static void fx_compress(const FxBuf *img, const FxSeg *seg, int nseg, FxBuf *phys, FxSeg *pseg, int *npseg, uint64_t *toff, uint64_t *tsize, uint32_t *cnt) {
     typedef struct { uint64_t virt, phys; uint8_t type; uint32_t psize; } E;
@@ -281,7 +283,7 @@ static void fx_patch(const FxBuf *virt, const FxSeg *seg, int nseg, FxSec *S) {
     uint64_t data = S->body.n; const uint32_t per = 0x3FF0 / 0x14, nb = (nr + per - 1) / per;
     S->nsub = 3; S->sub[0].off = 0; S->sub[0].cv = 0x71; S->sub[1].off = (data / 3) & ~15ull; S->sub[1].cv = 0x72; S->sub[2].off = (2 * data / 3) & ~15ull; S->sub[2].cv = 0x75;
     if (S->sub[1].off == 0 || S->sub[2].off == S->sub[1].off) S->nsub = 1;
-    S->roff = data; S->rsize = (uint64_t)0x4000 * (1 + nb); S->soff = S->roff + S->rsize; S->ssize = 0x8000;
+    S->roff = data; S->rsize = (uint64_t)0x4000 * (1 + nb); S->soff = S->roff + S->rsize; S->ssize = fx_code_only_update ? 0 : 0x8000;   // ASGARD
     size_t t = fx_put(&S->body, NULL, (size_t)S->rsize);
     fx_w32(S->body.p + t + 4, nb); fx_w64(S->body.p + t + 8, virt->n);
     for (uint32_t b = 0; b < nb; b++) {
@@ -289,6 +291,7 @@ static void fx_patch(const FxBuf *virt, const FxSeg *seg, int nseg, FxSec *S) {
         fx_w32(bk + 4, ne); fx_w64(bk + 8, b + 1 < nb ? r[per * (b + 1)].v : virt->n);
         for (uint32_t j = 0; j < ne; j++) { const R *x = &r[per * b + j]; uint8_t *e = bk + 0x10 + 0x14 * j; fx_w64(e, x->v); fx_w64(e + 8, x->p); fx_w32(e + 16, x->patch); }
     }
+    if (!S->ssize) { S->nsub = 0; free(r); return; }   // ASGARD: no subsection table
     t = fx_put(&S->body, NULL, (size_t)S->ssize);
     fx_w32(S->body.p + t + 4, 1); fx_w64(S->body.p + t + 8, data);
     fx_w32(S->body.p + t + 0x4000 + 4, (uint32_t)S->nsub);
@@ -411,12 +414,13 @@ static void fx_game(const FxKeys *k, const char *dir, const char *tag, uint64_t 
     // section when that is plain; over a compressed base the shared runs are files made of the base's stored bytes
     g->uf = calloc(NB + 24, sizeof *g->uf); FxSeg *seg = calloc(NB + 24, sizeof *seg), *pseg = calloc(NB + 24, sizeof *pseg); int ns = 0;
     for (int i = 0; i < NB; i++) {
+        if (fx_code_only_update) { g->uf[g->nuf++] = g->bf[i]; continue; }   // ASGARD: the base's files, as they are
         if (i % 4 == 0 && i > 10) continue;
         FxFile *f = &g->uf[g->nuf++]; *f = g->bf[i];
         if (i % 4 == 1) { f->size = fx_sizes[(i + 7) % 20]; f->data = fx_bytes((size_t)f->size); }
         else if (!compressed && !fx_base_no_romfs) f->base = (int64_t)(FX_HASH + g->bf[i].at);   // PEANUTS: (no base RomFS: carried by the patch)
     }
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 20 && !fx_code_only_update; i++) {   // ASGARD: (a code-only update has no new files)
         FxFile *f = &g->uf[g->nuf++]; fx_name(f->path, sizeof f->path, 100 + i, "u"); f->base = -1;
         if (compressed && i % 2) { f->size = 500 + fx_rand() % 90000; f->base = (int64_t)(fx_rand() % (bbody.n - f->size)); f->data = bbody.p + f->base; }
         else { f->size = fx_sizes[(i * 3 + 1) % 20]; f->data = fx_bytes((size_t)f->size); }
@@ -428,7 +432,9 @@ static void fx_game(const FxKeys *k, const char *dir, const char *tag, uint64_t 
     S->present = 1; S->fs_type = NX_FS_ROMFS; S->crypt = 4; S->data_off = FX_HASH;
     { uint8_t *hash = fx_bytes(FX_HASH); fx_put(&virt, hash, FX_HASH); free(hash); }
     // the patch's hash layers are of the patched image (virt), which the patch carries: they are written into virt before it is cut into the patch
-    if (compressed) { int np; fx_compress(&g->uimg, seg, ns, &virt, pseg, &np, &S->toff, &S->tsize, &S->tcnt); fx_layers(&virt, NX_FS_ROMFS, FX_HASH, S->hinfo); S->hinfo_set = 1; fx_patch(&virt, pseg, np, S); }
+    if (fx_code_only_update) { fx_put(&virt, bbody.p, bbody.n); memcpy(S->hinfo, bn.sec[1].hinfo, sizeof S->hinfo); S->hinfo_set = 1;   // ASGARD: the base's section, one run of it
+                               FxSeg all = { 0, bbody.n, 0 }; fx_patch(&virt, &all, 1, S); }
+    else if (compressed) { int np; fx_compress(&g->uimg, seg, ns, &virt, pseg, &np, &S->toff, &S->tsize, &S->tcnt); fx_layers(&virt, NX_FS_ROMFS, FX_HASH, S->hinfo); S->hinfo_set = 1; fx_patch(&virt, pseg, np, S); }
     else { fx_put(&virt, g->uimg.p, g->uimg.n); for (int i = 0; i < ns; i++) seg[i].v += FX_HASH; fx_layers(&virt, NX_FS_ROMFS, FX_HASH, S->hinfo); S->hinfo_set = 1; fx_patch(&virt, seg, ns, S); }
     fx_title(k, g->upd, tid + 0x800, tid, 1, 0x20000, &un, 0, 0, 0);
     free(virt.p); free(seg); free(pseg); free(bn.sec[0].body.p); free(bn.sec[1].body.p); free(un.sec[0].body.p); free(un.sec[1].body.p);

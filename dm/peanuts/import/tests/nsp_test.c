@@ -380,6 +380,18 @@ static void test_provider(const FxGame *g) {
 static int rm_cb(const char *p, const struct stat *st, int flag, struct FTW *f) { (void)st; (void)flag; (void)f; return remove(p); }
 // PEANUTS: a base with no RomFS section (Batman: Arkham Knight's 7 MB base: ExeFS and a logo) and an update whose patch carries the whole RomFS: the importer
 // gives the patch no base and every file comes from the update; an update whose patch maps ranges of the base cannot be read over such a base
+static void test_code_only_update(const FxKeys *k, const char *dir) {   // ASGARD
+    FxGame g; char nup[700], tid[17]; printf("1 the importer, an update that changes only the code: a patch with no data and an empty subsection table\n");
+    fx_code_only_update = 1; fx_game(k, dir, "codeonly", TID, 0, 0, &g); fx_code_only_update = 0;
+    snprintf(tid, sizeof tid, "%016llx", (unsigned long long)g.tid); snprintf(nup, sizeof nup, "%s/codeonly.nup", dir);
+    const char *in[2] = { g.base, g.upd };
+    int made = !nximport_write_nup(nup, in, 2, tid, NULL, NULL);
+    CHECK(made, "the base and its code-only update make a .nup%s%s", made ? "" : ": ", made ? "" : nximport_last_error());
+    if (made) {
+        CHECK(mount_rom("lcodeonly", nup, g.ubuild) && !files_differ("lcodeonly", g.uf, g.nuf), "every file read from it is the base's");
+        CHECK(!nximport_verify_nup(nup, NULL, NULL), "and it verifies"); }
+}
+
 static void test_stub_base(const FxKeys *k, const FxGame *plain, const char *dir) {
     FxGame g; char nup[700], bad[700], tid[17]; printf("1 the importer, a base with no RomFS and an update that carries the whole RomFS\n");
     fx_base_no_romfs = 1; fx_game(k, dir, "stub", TID, 0, 0, &g); fx_base_no_romfs = 0;
@@ -427,6 +439,7 @@ int main(void) {
     test_refused(&k, &plain, dir, keys, wrong);
     test_provider(&comp);
     test_stub_base(&k, &plain, dir);
+    test_code_only_update(&k, dir);
 
     nftw(dir, rm_cb, 16, FTW_DEPTH | FTW_PHYS);
     for (int i = 0; i < g_nmnt; i++) if (g_mnt[i].img) { romfs_image_close(g_mnt[i].img); g_mnt[i].img = NULL; }   // on a network folder a file still open stays as a hidden name
