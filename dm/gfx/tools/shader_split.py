@@ -4749,15 +4749,47 @@ class ResultUnpickler(pickle.Unpickler):
         if (module, name) not in self.ALLOWED: raise Refused(f'{module}.{name} is not a type a scan result holds')
         return getattr(__import__(module), name)
 
+_CLOSURE = {}
+def import_closure(start, folders):
+    """The Python files of folders that start imports, directly or through each other: every import statement (inside functions too) and __import__ with a
+    literal name, resolved by file name in each folder (every match, so a name in two folders counts both). A module loaded by path or by a name built at
+    run time is not followed (none is in the split today; peanuts/tests/test_split_digest_closure.py fails on a new one). A file that cannot be read or
+    parsed makes it every module of the folders, the wider digest of before"""
+    import ast
+    key = (start, tuple(folders))
+    if key in _CLOSURE: return _CLOSURE[key]
+    seen, todo = set(), [start]
+    while todo:
+        f = todo.pop()
+        if f in seen: continue
+        seen.add(f)
+        try:
+            with open(f, encoding='utf-8', errors='replace') as fh: tree = ast.parse(fh.read())
+        except (OSError, SyntaxError, ValueError, RecursionError):   # never a smaller digest by accident: every module of the folders, as before
+            _CLOSURE[key] = sorted({os.path.join(d, x) for d in folders if os.path.isdir(d) for x in os.listdir(d) if x.endswith('.py')} | {start},
+                                   key=lambda x: (os.path.basename(x), x))
+            return _CLOSURE[key]
+        for n in ast.walk(tree):
+            names = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module] if isinstance(n, ast.ImportFrom) and n.module and not n.level else []
+            if isinstance(n, ast.Call) and getattr(n.func, 'id', None) == '__import__' and n.args and isinstance(n.args[0], ast.Constant) \
+                    and isinstance(n.args[0].value, str):
+                names.append(n.args[0].value)
+            for m in names:
+                for d in folders:
+                    g = os.path.join(d, m.split('.')[0] + '.py')
+                    if os.path.isfile(g): todo.append(g)
+    _CLOSURE[key] = sorted(seen, key=lambda x: (os.path.basename(x), x))
+    return _CLOSURE[key]
+
 def digest_sources():
-    """The files a scan's results depend on besides the inputs: the Python of this folder, dm/tools and dm/games (shader_split.py and every module it can import:
-    romfs, unityfs, uepak, cpk, frostbite, smash_arc, profile_guess, game, nso, ...) and what the scan reads of the game's profile: game.tsv (the shader_* keys:
+    """The files a scan's results depend on besides the inputs: shader_split.py and every module of this folder, dm/tools and dm/games it imports (import_closure:
+    romfs, unityfs, uepak, cpk, frostbite, smash_arc, profile_guess, game, nso, ...; a tool the split never imports, such as docs_patches.py, does not start
+    the scan over) and what the scan reads of the game's profile: game.tsv (the shader_* keys:
     source groups, key skip; modules) and the profile's Python. Not its other tables: the split writes those (shader_map.tsv ...) or never reads them (README,
     c1_full.tsv, cb_extent.tsv, the shader build's tables); shader_facts_manual.tsv is merged into the outputs after the scan"""
-    here = os.path.dirname(os.path.abspath(__file__))
-    out = []
-    for d in (here, os.path.join(here, '../../tools'), os.path.join(here, '../../games')):
-        if os.path.isdir(d): out += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith('.py')]
+    here = os.path.abspath(os.path.dirname(os.path.abspath(__file__)))
+    folders = [here] + [os.path.normpath(os.path.join(here, x)) for x in ('../../tools', '../../games', '../../peanuts')]   # dm/peanuts: nsp_romfs.py (romfs.py)
+    out = list(import_closure(os.path.abspath(__file__), folders))
     prof = str(GAME.dir)
     out += [os.path.join(prof, f) for f in sorted(os.listdir(prof)) if f == 'game.tsv' or f.endswith('.py')]
     return out

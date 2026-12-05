@@ -296,6 +296,8 @@ One row per profile; the notes are each profile's `README.md`.
 
 ## Keys
 
+**Adding a key that the Android host reads as one number** (a `DM_GAME_*` macro with no row table, `u32` or `u64`; a string or a row table needs its own encoder): the validator and the `#define` in `game.py`'s `header()` (emitted for every profile, with its default), one row in `SCALAR` and one row appended at the end of `LAYOUT` (after `rt_pool`; `c-regions` refuses anything else) in `dm/peanuts/profile/gen_runtime_profile.py` (the generic host's profile.bin), a row below and one in `dm/tools/docs_patches.py`; then run `python3 dm/peanuts/profile/gen_runtime_profile.py c-regions --write`. That command writes the key into the marked regions of `profile_rt.h` (the struct field), `game_profile_generic.h` (the `#define`) and `test/dump_const.c` / `test/dump_runtime.c` (the print lines), which `peanuts/tests/test_runtime_profile_regions.py`, `check-runtime-profile.sh` and `pr_checks.sh` keep in step (a field comment in `FIELD_NOTES` and an `(int)` cast in `INT_CAST` are optional) with the tables. Check it with `sh peanuts/scripts/check-runtime-profile.sh`. A key added to the end of `LAYOUT` changes the profile.bin schema, as before.
+
 | Key | Meaning |
 |---|---|
 | `title_id`, `program_id` | Identity. `program_id` is what `svcGetInfo(ProgramId)` reports. The game's name is not stored: the NSP script reads it from the NSP's control data (NACP) |

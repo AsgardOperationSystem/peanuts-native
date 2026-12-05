@@ -22,6 +22,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "gen_runtime_profile.py check-all (build guard: every profile's macros are known, and the layout size) ..."
 python3 dm/peanuts/profile/gen_runtime_profile.py check-all
+echo "gen_runtime_profile.py c-regions --check (the four C files match the generator's tables) ..."
+python3 dm/peanuts/profile/gen_runtime_profile.py c-regions --check
 
 python3 dm/peanuts/profile/gen_runtime_profile.py schema-stamp "$TMP/schema_stamp.h"
 $CC -O1 -I dm/peanuts/profile -I "$TMP" -c dm/peanuts/profile/profile_rt.c -o "$TMP/profile_rt.o"
