@@ -24,6 +24,25 @@ def core_gap_keys():
     return sorted(k for k, _, b in docs_patches.SWITCH_BINDING if b.get('goal') == 'host' and b.get('now') == 'game')
 
 
+# BINDING purposes of profile code (dm/games/<id>/patches.py): a repair works around a core problem (memory layout, a thread race, the runtime) and
+# becomes rewriter or host work; frame rate and power are enhancements (peanuts/docs/ARCHITECTURE.md "Profile code")
+REPAIR_PURPOSES = {'address space', 'race', 'runtime'}
+
+
+def patch_rows(path):
+    """(repair rows, enhancement rows) of a patches.py's BINDING ledger, read without running the file"""
+    import ast
+    rep = enh = 0
+    for n in ast.parse(path.read_text(encoding='utf-8', errors='replace')).body:
+        if isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'BINDING' for t in n.targets):
+            try: rows = ast.literal_eval(n.value)
+            except ValueError: continue
+            for e in rows:
+                if e.get('purpose') in REPAIR_PURPOSES: rep += 1
+                else: enh += 1
+    return rep, enh
+
+
 def profile(root, tid):
     keys, options = set(), []
     for l in (root / 'dm/games' / tid / 'game.tsv').read_text(encoding='utf-8', errors='replace').splitlines():
@@ -48,8 +67,9 @@ def levels(root=ROOT):
         keys, options = profile(root, d.parent.name)
         gaps = sorted(keys & gap)
         lvl = 3 if tid in named else 2 if (d.parent / 'patches.py').is_file() else 1 if gaps or options else 0
+        rep, enh = patch_rows(d.parent / 'patches.py') if (d.parent / 'patches.py').is_file() else (0, 0)
         rows.append({'tid': tid, 'release': tid in release, 'level': lvl, 'core_gap': gaps, 'options': options,
-                     'patches': (d.parent / 'patches.py').is_file(), 'named_in': sorted(named.get(tid, ()))})
+                     'patches': (d.parent / 'patches.py').is_file(), 'repair_rows': rep, 'enhance_rows': enh, 'named_in': sorted(named.get(tid, ()))})
     return rows
 
 
@@ -59,10 +79,10 @@ def main(argv):
     a = ap.parse_args(argv[1:])
     rows = levels()
     if a.tsv:
-        print('title_id\trelease\tlevel\tcore_gap_keys\toptions\tpatches_py\tnamed_in')
+        print('title_id\trelease\tlevel\tcore_gap_keys\toptions\tpatches_py\trepair_rows\tnamed_in')
         for r in rows:
             print('\t'.join([r['tid'], 'yes' if r['release'] else '', f"L{r['level']}", ','.join(r['core_gap']), ','.join(r['options']),
-                             'yes' if r['patches'] else '', ','.join(r['named_in'])]))
+                             'yes' if r['patches'] else '', str(r['repair_rows']), ','.join(r['named_in'])]))
         return 0
     for label, sel in (('release list', [r for r in rows if r['release']]), ('all profiles', rows)):
         c = Counter(r['level'] for r in sel)
@@ -70,6 +90,8 @@ def main(argv):
     used = Counter(k for r in rows for k in r['core_gap'])
     print(f'core-gap keys in use: {len(used)} ({", ".join(f"{k} {n}" for k, n in used.most_common())})')
     print(f'game IDs in shared code: {sum(1 for r in rows if r["named_in"])} games')
+    print(f'profile code: {sum(r["repair_rows"] for r in rows)} repair rows in {sum(1 for r in rows if r["repair_rows"])} games, '
+          f'{sum(r["enhance_rows"] for r in rows)} enhancement rows (repairs are to become rewriter or host work)')
     return 0
 
 

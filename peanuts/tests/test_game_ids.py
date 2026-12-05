@@ -49,6 +49,14 @@ class GameIds(unittest.TestCase):
 
 
 class GameLevels(unittest.TestCase):
+    def test_patch_rows_counts_repairs(self):
+        import tempfile, game_levels
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d, 'patches.py')
+            f.write_text("BINDING = [{'purpose': 'frame rate'}, {'purpose': 'race'}, {'purpose': 'address space'}]\nCUTS = {}\n")
+            self.assertEqual(game_levels.patch_rows(f), (2, 1))
+
+
     def test_every_profile_has_one_level(self):
         import game_levels
         rows = game_levels.levels(REPO)

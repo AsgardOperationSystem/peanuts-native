@@ -26,8 +26,10 @@ folder only. This page is the target; the Levels section shows how far the repos
 - **One-game changes in shared code** ship on for every game after the maintainer's multi-game check (the standard set: Hollow
   Knight, Super Mario Odyssey, Mario Kart 8 Deluxe, Octopath Traveler 0, plus the games the change names). If a fix cannot pass, it is
   a ledgered core-gap key with the condition that removes it and the owner's OK, or it does not land.
-- **Profile code** (`patches.py`) ships with the app and should use only the rewriter's `ctx` helpers and `nso_asm`. Each patch is to be
-  labelled an enhancement or a repair; repairs become rewriter work items.
+- **Profile code** (`patches.py`) ships with the app and uses only `nso_asm`, `struct` and the rewriter's `ctx` helpers (`here`, `emit`,
+  `state`, `site`, `put`, `render_scale`; `peanuts/tests/test_patch_api.py`). A need beyond them becomes a rewriter helper. Each patch's
+  `BINDING` purpose says what it is: frame rate and power are enhancements; address space, race and runtime are repairs, which
+  `game_levels.py` counts and which become rewriter or host work.
 
 ## Levels
 
