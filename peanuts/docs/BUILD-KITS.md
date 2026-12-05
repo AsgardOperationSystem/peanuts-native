@@ -12,7 +12,7 @@ Build kits are developed by [@davdxpx](https://github.com/davdxpx), and every ki
 | | `-PnxKits=bundled` | `-PnxKits=remote` |
 |---|---|---|
 | When | the default, for every build: dev, test, CI, `-PnxGames` bring-up apps, the fake engine, and a release until its kits are published | `-PnxKits=remote`, for a release whose kits are on the kits release |
-| `tools.zip` | every game's `dm/games/<title ID>/` | each game's `game.tsv` only (`PackCheck`), and every `patches.py` (`patch_nso.py` loads them all) |
+| `tools.zip` | every game's `dm/games/<title ID>/` | each game's `game.tsv` only (`PackCheck`), and every `patches.py` (`patch_nso.py` loads only the game's own and `sdk_patches.py`; the others are no longer needed there) |
 | A build | reads the tables from `tools.zip` | gets the game's kit first, then reads it |
 | Settings › App | as before | **Build kits** under Updates |
 

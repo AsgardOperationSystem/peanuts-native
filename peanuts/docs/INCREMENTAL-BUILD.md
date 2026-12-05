@@ -187,7 +187,7 @@ deleted) gets the copy back when the module's part is the recorded one and every
 that changed, the module is rewritten; a copy cut short leaves files without a key, which the rewrite replaces. Each copy goes under the 4 GB of every game's
 kept copies when it is made, as the library's (`shader_reuse.py room`), and none that would leave less than 2 GB free.
 
-`build_src.sha256` (the SHA-256 of the rewriter's files and every patch file, the same for every module) is written, for a kept module and a restored one, as a
+`build_src.sha256` (the SHA-256 of the rewriter's files and the patch files it loaded: `sdk_patches.py` and the game's own `patches.py`, the same for every module) is written, for a kept module and a restored one, as a
 rewrite of any module writes it now: the lines of `patch_nso.py` that write it are taken from its source and run (`rewrite_reuse.py write_build_src`), so its
 list of files has one source. Before, a kept module left the file of the rewrite it was made with, and a restore the copy's where the pack had none. The key's
 list of the rewriter's files (`pack_android.py REWRITER`) is not that list: it has `nso_match.py`, which the file leaves out, and of the patch files only

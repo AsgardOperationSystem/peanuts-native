@@ -131,15 +131,28 @@ class ExternalRegistry(unittest.TestCase):
         self.gid = '0100000000000000'
         self.external = self.tmp / 'profiles'
 
-    def patch_file(self, root, text):
-        p = root / self.gid / 'patches.py'; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+    def patch_file(self, root, text, gid=None):
+        p = root / (gid or self.gid) / 'patches.py'; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
         return p
 
-    def registry(self, roots=None):
+    def registry(self, roots=None, game=None):
         ns = dict(__file__=str(self.tools / 'patch_nso.py'), os=os, glob=glob, importlib=importlib)
-        with mock.patch.dict(os.environ, DM_GAMES_DIR=os.pathsep.join(map(str, roots or [self.external]))):
+        with mock.patch.dict(os.environ, DM_GAMES_DIR=os.pathsep.join(map(str, roots or [self.external])), DM_GAME=self.gid if game is None else game):
             exec(REGISTRY_CODE, ns)
         return ns['PATCHES'], ns['PATCH_WHERE']
+
+    def test_only_the_selected_profile_is_loaded(self):
+        # a rewrite loads sdk_patches.py and DM_GAME's patches.py, never another game's: a mistake in one game's file cannot change another game's rewrite
+        mine, theirs = '5e' * 16, '6f' * 16
+        self.patch_file(self.tools.parent / 'games', f"CUTS = {{'{mine}': []}}\n")
+        self.patch_file(self.tools.parent / 'games', "raise SystemExit('another game')\n", '0100000000000001')
+        self.patch_file(self.external, f"CUTS = {{'{theirs}': []}}\n", '0100000000000002')
+        tables, _ = self.registry()
+        self.assertEqual(set(tables['CUTS']), {mine})
+        tables, _ = self.registry(game='0100000000000002')
+        self.assertEqual(set(tables['CUTS']), {theirs})
+        tables, _ = self.registry(game='')   # no game selected: sdk_patches.py only
+        self.assertEqual(tables['CUTS'], {})
 
     def test_external_registered_patches_are_loaded(self):
         bid = '5e' * 16
