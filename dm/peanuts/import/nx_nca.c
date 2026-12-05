@@ -400,9 +400,9 @@ int nx_nca_set_base(NxNca *p, int s, NxNca *base, int base_sec) {
     const uint8_t *fh = p->hdr + 0x400 + 0x200 * s;
     uint64_t roff = u64(fh + 0x100), rsize = u64(fh + 0x108), soff = u64(fh + 0x120), ssize = u64(fh + 0x128);
     if (memcmp(fh + 0x110, "BKTR", 4) || memcmp(fh + 0x130, "BKTR", 4)) NX_FAIL("%s: section %d has no BKTR headers", p->id, s);
-    if (rsize < 0x4000 || rsize > (256u << 20) || ssize < 0x4000 || ssize > (256u << 20) || roff + rsize != soff || soff + ssize > S->size) NX_FAIL("%s: BKTR tables out of bounds", p->id);
-    if (!(rb = malloc((size_t)rsize)) || !(sb = malloc((size_t)ssize)) || !(b = calloc(1, sizeof *b))) NX_FAIL("out of memory");
-    if (sec_read_plain(p, s, roff, rb, (size_t)rsize) || sec_read_plain(p, s, soff, sb, (size_t)ssize)) goto fail;
+    if (rsize < 0x4000 || rsize > (256u << 20) || (ssize && ssize < 0x4000) || ssize > (256u << 20) || roff + rsize != soff || soff + ssize > S->size) NX_FAIL("%s: BKTR tables out of bounds", p->id);
+    if (!(rb = malloc((size_t)rsize)) || !(sb = malloc(ssize ? (size_t)ssize : 1)) || !(b = calloc(1, sizeof *b))) NX_FAIL("out of memory");
+    if (sec_read_plain(p, s, roff, rb, (size_t)rsize) || (ssize && sec_read_plain(p, s, soff, sb, (size_t)ssize))) goto fail;
     if (getenv("NX_DEBUG")) { fprintf(stderr, "nximport: %s BKTR reloc @%#llx+%#llx:", p->id, (unsigned long long)roff, (unsigned long long)rsize); for (int i = 0; i < 0x20; i++) fprintf(stderr, " %02x", rb[i]); fprintf(stderr, "\n  subsec @%#llx+%#llx:", (unsigned long long)soff, (unsigned long long)ssize); for (int i = 0; i < 0x20; i++) fprintf(stderr, " %02x", sb[i]); fprintf(stderr, "\n"); }
     // relocation block: header 0x4000 (num_buckets @4, total_size @8, bucket virtual offsets @0x10), buckets 0x4000 each (num_entries @4, virtual_offset_end @8, entries @0x10, 0x14 each)
     uint32_t nb = u32(rb + 4); b->total = u64(rb + 8);
@@ -417,9 +417,11 @@ int nx_nca_set_base(NxNca *p, int s, NxNca *base, int base_sec) {
     for (uint32_t i = 0; i + 1 < b->nr; i++) if (b->r[i].end > b->r[i + 1].virt) b->r[i].end = b->r[i + 1].virt;
     if (b->nr) b->r[b->nr - 1].end = b->total;
     // subsection block: same shape, entries 0x10 each (offset @0, ctr_val @0xC); the region after the data (the tables) uses the section's own counter
-    nb = u32(sb + 4);
-    if (nb == 0 || 0x4000 * ((uint64_t)nb + 1) > ssize) NX_FAIL("%s: bad subsection block", p->id);
-    uint64_t data_end = u64(sb + 8);   // the patch data's end: the relocation table's offset (newer NCAs) or the subsection's (hactool's check)
+    // ASGARD: an empty subsection table (size 0): the patch has no data of its own, every relocation entry names the base (an update that changes only
+    // the code, Pokémon Legends: Z-A 1.0.1); only the tables follow, from the relocation table's offset
+    nb = ssize ? u32(sb + 4) : 0;
+    if (ssize && (nb == 0 || 0x4000 * ((uint64_t)nb + 1) > ssize)) NX_FAIL("%s: bad subsection block", p->id);
+    uint64_t data_end = ssize ? u64(sb + 8) : roff;   // the patch data's end: the relocation table's offset (newer NCAs) or the subsection's (hactool's check)
     if (data_end != roff && data_end != soff) NX_FAIL("%s: the subsection block's size does not match the tables", p->id);
     for (uint32_t i = 0; i < nb; i++) {
         const uint8_t *bk = sb + 0x4000 * (i + 1); uint32_t ne = u32(bk + 4);
@@ -427,6 +429,7 @@ int nx_nca_set_base(NxNca *p, int s, NxNca *base, int base_sec) {
         NxSubsec *ns = realloc(b->s, sizeof *ns * (b->ns + ne + 1)); if (!ns) NX_FAIL("out of memory"); b->s = ns;
         for (uint32_t j = 0; j < ne; j++) { const uint8_t *e = bk + 0x10 + 0x10 * j; NxSubsec *x = &b->s[b->ns++]; x->off = u64(e); x->ctr_val = u32(e + 0xC); x->end = 0; }
     }
+    if (!nb) { NxSubsec *ns = realloc(b->s, sizeof *ns * (b->ns + 1)); if (!ns) NX_FAIL("out of memory"); b->s = ns; }   // ASGARD: no buckets, only the tables' entry
     { NxSubsec *x = &b->s[b->ns++]; x->off = data_end; x->ctr_val = u32(fh + 0x140); x->end = S->size; }   // the tables: section_ctr_low (hactool's sentinel)
     qsort(b->s, b->ns, sizeof *b->s, cmp_sub);
     for (uint32_t i = 0; i + 1 < b->ns; i++) b->s[i].end = b->s[i + 1].off;
