@@ -26,6 +26,7 @@ Name=$NAME
 Comment=$NAME running natively through Peanuts Native, from your own game and update.
 Exec="$DEST/peanuts.sh" $ID
 X-Asgard-Kill=peanuts-linux
+X-Asgard-Emulator=peanuts
 Terminal=false
 Categories=Game;
 EOF
