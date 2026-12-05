@@ -18,7 +18,7 @@ int main(void) {
     char b0[256];   // PEANUTS: push_desc_qcom_old line
 
     // Turnip: the Turnip rules only
-    n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_TURNIP, .mesh_ext = 1, .vin_dyn_ext = 1, .prof_one_lane = 1, .prof_prepass_cut = 1, .prof_oq_split = 1, .prof_push_desc_off = 1}, r, 16);   // PEANUTS: push_desc_qcom_old
+    n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_TURNIP, .mesh_ext = 1, .vin_dyn_ext = 1, .prof_one_lane = 1, .prof_prepass_cut = 1, .prof_push_desc_off = 1}, r, 16);   // PEANUTS: push_desc_qcom_old
     CHECK((v = val(r, n, "DM_VK_PSO_SLOTS")) && !strcmp(v, "1"), "Turnip: one compile slot");
     CHECK((v = val(r, n, "DM_VK_PRESENT_GATE_WAIT")) && !strcmp(v, "30"), "Turnip: 30 ms present gate wait");
     CHECK((v = val(r, n, "DM_VK_ZSHARE_MAX_MB")) && !strcmp(v, "0"), "Turnip: no color zero-share limit");
@@ -27,7 +27,7 @@ int main(void) {
     CHECK((v = val(r, n, "DM_VK_SHUFFLE_LDS")) && !strcmp(v, "1"), "Turnip: shuffles through workgroup memory");
     CHECK((v = val(r, n, "DM_VK_QUAD_SHFL")) && !strcmp(v, "1"), "Turnip: quad shuffles as quad operations");   // PEANUTS
     CHECK((v = val(r, n, "DM_VK_CS_WARM")) && !strcmp(v, "1"), "Turnip: the compute warm-up");   // PEANUTS
-    CHECK(!val(r, n, "DM_VK_MESH") && !val(r, n, "DM_VK_GS_FILL") && !val(r, n, "DM_VK_ONE_LANE") && !val(r, n, "DM_VK_OQ_SPLIT_PASS") && !val(r, n, "DM_VK_PREWARM") && !val(r, n, "DM_VK_DYN_FILTER"),   // PEANUTS(upstream-candidate)
+    CHECK(!val(r, n, "DM_VK_MESH") && !val(r, n, "DM_VK_GS_FILL") && !val(r, n, "DM_VK_ONE_LANE") && !val(r, n, "DM_VK_PREWARM") && !val(r, n, "DM_VK_DYN_FILTER"),   // PEANUTS(upstream-candidate)
           "Turnip: no Qualcomm rule");
     CHECK(!val(r, n, "DM_VK_DEPTH_ONLY_BLEND"), "Turnip: draws that write no colour drawn as asked");   // PEANUTS: DM_VK_DEPTH_ONLY_BLEND
     CHECK((v = val(r, n, "DM_VK_PUSH_DELTA")) && !strcmp(v, "1"), "Turnip: partial pushes");   // PEANUTS: #503
@@ -35,12 +35,11 @@ int main(void) {
     CHECK(n == 9, "Turnip: 9 rules, got %d", n);   // PEANUTS: 9 (DM_VK_QUAD_SHFL, DM_VK_CS_WARM, DM_VK_PUSH_DELTA)
 
     // Qualcomm's driver (512.800 or later), mesh draws through compute, profile with every key
-    n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_QCOM, .mesh_ext = 1, .memu = 1, .vin_dyn_ext = 1, .prof_one_lane = 2, .prof_prepass_cut = 3, .prof_oq_split = 1, .prof_push_desc_off = 1}, r, 16);   // PEANUTS: push_desc_qcom_old
+    n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_QCOM, .mesh_ext = 1, .memu = 1, .vin_dyn_ext = 1, .prof_one_lane = 2, .prof_prepass_cut = 3, .prof_push_desc_off = 1}, r, 16);   // PEANUTS: push_desc_qcom_old
     CHECK((v = val(r, n, "DM_VK_MESH")) && !strcmp(v, "0"), "Qualcomm: mesh extension off");
     CHECK((v = val(r, n, "DM_VK_GS_FILL")) && !strcmp(v, "1"), "Qualcomm: GS fill");
     CHECK(!val(r, n, "DM_VK_DEPTH_ONLY_BLEND"), "Qualcomm 512.800 or later: draws that write no colour drawn as asked");   // PEANUTS: DM_VK_DEPTH_ONLY_BLEND before 512.800 only
     CHECK((v = val(r, n, "DM_VK_ONE_LANE")) && !strcmp(v, "1"), "Qualcomm: profile's one-lane shaders");
-    CHECK((v = val(r, n, "DM_VK_OQ_SPLIT_PASS")) && !strcmp(v, "1"), "Qualcomm: profile's occlusion split pass");
     CHECK(!val(r, n, "DM_VK_MESH_PREPASS_SKIP"), "Qualcomm through compute: the prepass cut does not apply");
     CHECK(!val(r, n, "DM_VK_PUSH_DESC"), "Qualcomm 512.800+: push descriptors stay on with the profile's push_desc_qcom_old off");   // PEANUTS
     CHECK(!val(r, n, "DM_VK_PREWARM") && !val(r, n, "DM_VK_VIN_DYN") && !val(r, n, "DM_VK_DYN_FILTER") && !val(r, n, "DM_VK_PSO_SLOTS") && !val(r, n, "DM_VK_CS_WARM") && !val(r, n, "DM_VK_QUAD_SHFL"), "Qualcomm 512.800+: no old-driver or Turnip rule");   // PEANUTS(upstream-candidate): DM_VK_DYN_FILTER, DM_VK_CS_WARM, DM_VK_QUAD_SHFL
@@ -72,7 +71,7 @@ int main(void) {
     // PEANUTS end
 
     // Another driver (Mali, 9): nothing; the cap on the output is kept
-    CHECK(vka_auto_rules(&(vka_auto_in){.driver_id = 9, .mesh_ext = 1, .vin_dyn_ext = 1, .prof_one_lane = 1, .prof_prepass_cut = 1, .prof_oq_split = 1, .prof_push_desc_off = 1}, r, 16) == 0, "other driver: no rule");   // PEANUTS: push_desc_qcom_old
+    CHECK(vka_auto_rules(&(vka_auto_in){.driver_id = 9, .mesh_ext = 1, .vin_dyn_ext = 1, .prof_one_lane = 1, .prof_prepass_cut = 1, .prof_push_desc_off = 1}, r, 16) == 0, "other driver: no rule");   // PEANUTS: push_desc_qcom_old
     CHECK(vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_TURNIP}, r, 2) == 2, "at most max rules");
 
     // The line

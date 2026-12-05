@@ -119,8 +119,6 @@ typedef struct {
     dm_pf_drs_ctl_t drs_ctl[DM_PROFILE_DRS_CTL_CAP];
     uint32_t nres_levels;
     dm_pf_res_levels_t res_levels[DM_PROFILE_RES_LEVELS_CAP];
-    uint32_t event_wait;
-    uint32_t occlusion_split_pass;
     uint32_t low_ram_place_part_mb;
     uint32_t low_ram_img_cache_max_mb;
     uint32_t low_ram_app_pool_mb;

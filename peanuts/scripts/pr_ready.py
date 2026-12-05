@@ -66,11 +66,11 @@ IOS_ONLY_KEYS = {'pad_layout', 'pso_mtl4', 'pso_gpu', 'present_snap', 'enc_threa
 KNOWN_GAME_KEYS = {
     'alloc_big_align', 'android_builds', 'android_window', 'app_category', 'app_pool', 'aspect', 'aspect_plan', 'aspect_plan_untested',
     'av1_decoder', 'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'device_api', 'devtools',
-    'dlss_standin', 'draw_barriers', 'drs_ctl', 'event_wait', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
+    'dlss_standin', 'draw_barriers', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
     'fps_limit_min', 'fps_limit_present', 'fps_memory', 'fps_modes', 'fps_owned_default', 'fps_plan', 'fps_plan_120', 'fps_step_elapsed',
     'fps_steps', 'fps_target', 'fpslocker', 'fpslocker_plan', 'game_args', 'game_env', 'gpu_timestamps', 'graphics_scale', 'ipa',
     'link_play', 'low_ram_app_pool_mb', 'low_ram_img_cache_max_mb', 'low_ram_place_part_mb', 'mem_alias', 'mem_map_limit', 'mem_reserve',
-    'mem_stack', 'mem_used', 'mesh_prepass_cut', 'mesh_vegetation_cut', 'modules', 'name', 'nro_build', 'occlusion_split_pass', 'op_mode',
+    'mem_stack', 'mem_used', 'mesh_prepass_cut', 'mesh_vegetation_cut', 'modules', 'name', 'nro_build', 'op_mode',
     'option', 'option_group', 'option_patch', 'package', 'perf_mode', 'place_join_mb', 'present_interval', 'program_id',
     'push_desc_qcom_old', 'recommend', 'render_base', 'render_cfg', 'render_cond', 'render_quality', 'res_levels', 'res_preset',
     'res_preset_from', 'romfs_check', 'romfs_marker', 'romfs_substitute', 'rt_pool', 'sb_gw', 'scene_arg', 'scene_output', 'scene_scale',

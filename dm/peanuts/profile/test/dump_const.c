@@ -58,8 +58,6 @@ int main(void) {
     printf("nfps_steps=%d\n", (int)DM_GAME_NFPS_STEPS);
     printf("ndrs_ctl=%d\n", (int)DM_GAME_NDRS_CTL);
     printf("nres_levels=%d\n", (int)DM_GAME_NRES_LEVELS);
-    printf("event_wait=%d\n", (int)DM_GAME_EVENT_WAIT);
-    printf("occlusion_split_pass=%d\n", (int)DM_GAME_OCCLUSION_SPLIT_PASS);
     printf("low_ram_place_part_mb=%d\n", (int)DM_GAME_LOW_RAM_PLACE_PART_MB);
     printf("low_ram_img_cache_max_mb=%d\n", (int)DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB);
     printf("low_ram_app_pool_mb=%d\n", (int)DM_GAME_LOW_RAM_APP_POOL_MB);

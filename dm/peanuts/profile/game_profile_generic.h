@@ -78,8 +78,6 @@
 #define DM_GAME_NFPS_STEPS (g_profile.nfps_steps)
 #define DM_GAME_NDRS_CTL (g_profile.ndrs_ctl)
 #define DM_GAME_NRES_LEVELS (g_profile.nres_levels)
-#define DM_GAME_EVENT_WAIT (g_profile.event_wait)
-#define DM_GAME_OCCLUSION_SPLIT_PASS (g_profile.occlusion_split_pass)
 #define DM_GAME_LOW_RAM_PLACE_PART_MB (g_profile.low_ram_place_part_mb)
 #define DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB (g_profile.low_ram_img_cache_max_mb)
 #define DM_GAME_LOW_RAM_APP_POOL_MB (g_profile.low_ram_app_pool_mb)
