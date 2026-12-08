@@ -94,6 +94,10 @@ static const lock_t k_locks[] = {
     // "performance... mostly the same", consistent with Persona 5 Royal's engine stepping by real time rather than by the frame, unlike
     // Animal Crossing: New Horizons (see dm/games/01006F8002326000/README.md, which found the opposite for that game).
     { "d4b150b29a931cd381e2a30318fc299f", "Persona 5 Royal present interval", 0x2327b90, 0xf14, VSYNCS_I32, 1, 0, 3, {0x10, 0x60, 0x8} },
+    // Persona 5 Royal 1.0.0, the base game without the update (main 708bcaca873ea32b): the same chain and field from a global 0x30 lower, [main+0x2327b60]. From the same
+    // collection's cheat for this build (titles/01005CA01580E000/cheats/708BCACA873EA32B.txt: its [60 FPS] and [30 FPS] are 1.0.2's opcodes with only the first load's
+    // offset changed). Packed from a profile derived for v0 (pack_android.py --derive-profile); as unconfirmed as 1.0.2's row until the Thor shows the rate
+    { "708bcaca873ea32bd82e00e83a1e26be", "Persona 5 Royal present interval", 0x2327b60, 0xf14, VSYNCS_I32, 1, 0, 3, {0x10, 0x60, 0x8} },
     // PEANUTS: per-game lock rows (Pokemon Sword / Shield 1.3.2, TICKS_U32)
     // Game Freak's engine keeps a table of frame times in ns by present interval at main+0x203eeb0 (u64: 16666667, 33333334, 50000000, 66666667,
     // 83333334; the same offset in both mains). The game runs in mode 1 (interval 2, 33333334 ns) and divides the measured frame time by its
