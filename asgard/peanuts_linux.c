@@ -3,6 +3,8 @@
 // The main thread owns SDL: a full-screen Vulkan window handed to the replay (nxhost_set_window, through the shim's ANativeWindow), gamepads forwarded as
 // Android key codes and axes (nxhost_input_*), rumble back to the pad. The host (nxhost_main) runs on a thread of its own with an 8 MiB stack, as on Android.
 // The game's software keyboard (the Switch's swkbd: a name, a nickname) is Asgard's, on the bottom screen (text_input below).
+// A companion (an Eden Duo DSMod package beside the pack, dm/peanuts/rt) gets a second window, "Peanuts Native - Screen 2": Asgard's "Screen 2" sway rules put it
+// on the bottom screen and turn its touch on. It shows the runtime's page and sends its touches back (companion below), as the APK's CompanionPresentation does.
 // Closing (window close, SIGTERM, Home's kill, or Select + Start held for 2 s) stops the game as Android stops its app: onPause, onStop, then the process ends.
 #include <SDL3/SDL.h>
 #include <pthread.h>
@@ -18,6 +20,7 @@
 #include <unistd.h>
 #include "android/input_android.h"
 #include "asgard_shim.h"
+#include "../dm/peanuts/peanuts.h"   // the companion page (libnxhost exports these)
 
 int nxhost_main(int argc, char **argv);
 void nxhost_set_window(ANativeWindow *w);
@@ -143,6 +146,71 @@ static int text_input(void *ctx, const char *title, const char *sub, const char 
     return 0;
 }
 
+// ---------- The companion's window ----------
+// Opened once the runtime has a package loaded and a page to show (nxhost_peanuts_rt_state 1, a frame size), never for a game with no companion. Polled every
+// 16 ms: the host counts the page as shown while its window keeps asking (nxhost_peanuts_frame_size / _frame), and says so to the package. The pad stays the game's:
+// SDL hands its events to this process whichever window has focus.
+static struct { SDL_Window *win; SDL_Renderer *ren; SDL_Texture *tex; void *px; int fw, fh, pw, ph; Uint64 last; bool gave_up; } g_comp;
+static void companion_close(void) {
+    if (!g_comp.win) return;
+    nxhost_peanuts_present(0);
+    if (g_comp.tex) SDL_DestroyTexture(g_comp.tex);
+    if (g_comp.ren) SDL_DestroyRenderer(g_comp.ren);
+    SDL_DestroyWindow(g_comp.win);
+    free(g_comp.px);
+    memset(&g_comp, 0, sizeof g_comp);
+    g_comp.gave_up = true;   // closed by hand: not opened again this run
+}
+static void companion_tick(void) {
+    Uint64 now = SDL_GetTicks();
+    if (g_comp.gave_up || now - g_comp.last < 16) return;
+    g_comp.last = now;
+    int state = nxhost_peanuts_rt_state();
+    if (state >= 2) {   // no package (2) or the runtime refused it (3): nothing to show, ever
+        if (!g_comp.win) { fprintf(stderr, "[peanuts-linux] companion: %s\n", state == 2 ? "none for this game" : "package refused (see the peanuts log lines)"); g_comp.gave_up = true; }
+        return;
+    }
+    int w = 0, h = 0;
+    nxhost_peanuts_frame_size(&w, &h);
+    if (state != 1 || w <= 0 || h <= 0) return;
+    if (!g_comp.win) {
+        g_comp.win = SDL_CreateWindow("Peanuts Native - Screen 2", 1240, 1080, SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        g_comp.ren = g_comp.win ? SDL_CreateRenderer(g_comp.win, NULL) : NULL;
+        if (!g_comp.ren) {
+            fprintf(stderr, "[RED] [peanuts-linux] companion window: %s\n", SDL_GetError());
+            if (g_comp.win) SDL_DestroyWindow(g_comp.win);
+            g_comp.win = NULL; g_comp.gave_up = true;
+            return;
+        }
+        SDL_GetWindowSizeInPixels(g_comp.win, &g_comp.pw, &g_comp.ph);
+        nxhost_peanuts_panel(g_comp.pw, g_comp.ph);   // again when sway has filled the bottom screen (SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+        nxhost_peanuts_present(1);
+        // Sway's "Screen 2" rules move it to the bottom screen but leave it tiled (only Eden Duo's has a fill rule): fill it there, and give focus back to the game's
+        // screen, as Eden Duo's rule does. In the background, retried while the window maps; sh is reaped by init (the subshell's parent exits at once)
+        { char *sw[] = { "/bin/sh", "-c", "(for i in $(seq 20); do sleep 0.25; swaymsg -q '[title=\"^Peanuts Native - Screen 2$\"] fullscreen enable, focus output DSI-2' "
+                         "2>/dev/null && break; done) >/dev/null 2>&1 &", NULL };
+          pid_t pid; if (!posix_spawn(&pid, sw[0], NULL, NULL, sw, environ)) waitpid(pid, NULL, 0); }
+        nxhost_peanuts_frame_again();
+        fprintf(stderr, "[peanuts-linux] companion: page %dx%d in a %dx%d window\n", w, h, g_comp.pw, g_comp.ph);
+    }
+    if (w != g_comp.fw || h != g_comp.fh) {   // the first frame, or the package switched to another canvas
+        if (g_comp.tex) SDL_DestroyTexture(g_comp.tex);
+        free(g_comp.px);
+        g_comp.px = malloc((size_t)w * h * 4);
+        g_comp.tex = SDL_CreateTexture(g_comp.ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);   // R, G, B, A bytes
+        g_comp.fw = w; g_comp.fh = h;
+        nxhost_peanuts_frame_again();
+        if (!g_comp.px || !g_comp.tex) { fprintf(stderr, "[RED] [peanuts-linux] companion texture: %s\n", SDL_GetError()); companion_close(); return; }
+    }
+    if (nxhost_peanuts_frame(g_comp.px, w, h)) {
+        SDL_UpdateTexture(g_comp.tex, NULL, g_comp.px, w * 4);
+        SDL_RenderClear(g_comp.ren);
+        SDL_RenderTexture(g_comp.ren, g_comp.tex, NULL, NULL);   // the page fills the panel; touches are in panel pixels (nxhost_peanuts_panel)
+        SDL_RenderPresent(g_comp.ren);
+    }
+}
+static bool companion_window(SDL_WindowID id) { return g_comp.win && SDL_GetWindowID(g_comp.win) == id; }
+
 // ---------- Closing ----------
 static void stop_game(const char *why) {
     fprintf(stderr, "[peanuts-linux] closing (%s): onPause, onStop, then the process ends\n", why);
@@ -182,9 +250,14 @@ int main(int argc, char **argv) {
     Uint64 combo_since = 0;
     for (;;) {
         SDL_Event e;
-        while (SDL_WaitEventTimeout(&e, 100)) {
+        companion_tick();
+        while (SDL_WaitEventTimeout(&e, 16)) {
+            companion_tick();
             switch (e.type) {
-            case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: stop_game("window closed");
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                if (companion_window(e.window.windowID)) { companion_close(); break; }
+                stop_game("window closed");
+            case SDL_EVENT_QUIT: stop_game("window closed");
             case SDL_EVENT_GAMEPAD_ADDED: pad_added(e.gdevice.which); break;
             case SDL_EVENT_GAMEPAD_REMOVED: pad_removed(e.gdevice.which); break;
             case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP: {
@@ -193,11 +266,19 @@ int main(int argc, char **argv) {
             }
             case SDL_EVENT_GAMEPAD_AXIS_MOTION: pad_axis(e.gaxis.which, e.gaxis.axis, e.gaxis.value); break;
             case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_UP: case SDL_EVENT_FINGER_MOTION: {
+                if (companion_window(e.tfinger.windowID)) {   // the companion's page, in panel pixels
+                    nxhost_peanuts_touch((int)(e.tfinger.fingerID & 0x7fffffff), e.tfinger.x * g_comp.pw, e.tfinger.y * g_comp.ph, e.type != SDL_EVENT_FINGER_UP);
+                    break;
+                }
                 int act = e.type == SDL_EVENT_FINGER_DOWN ? AM_DOWN : e.type == SDL_EVENT_FINGER_UP ? AM_UP : AM_MOVE;
                 nxhost_input_touch(act, (int)(e.tfinger.fingerID & 0x7fffffff), e.tfinger.x, e.tfinger.y);
                 break;
             }
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
+                if (companion_window(e.window.windowID)) {
+                    SDL_GetWindowSizeInPixels(g_comp.win, &g_comp.pw, &g_comp.ph); nxhost_peanuts_panel(g_comp.pw, g_comp.ph);
+                    break;
+                }
                 int w = 0, h = 0; SDL_GetWindowSizeInPixels(g_win, &w, &h); nxhost_touch_layout((float)w, (float)h, 0, 0, 1, 1);
                 break;
             }
