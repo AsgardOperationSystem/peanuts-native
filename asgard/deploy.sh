@@ -3,6 +3,10 @@
 # the game's game.env and a Home entry. The game's dumps stay where they are on the Thor (game.env names them).
 #   asgard/deploy.sh <title ID> <pack folder> <name> <dumps on the Thor: base[|update]> [<prod.keys>]
 #   THOR=root@<the Thor> (required), DEST="/storage/games-external/PC Games/Peanuts Native"
+#   COMPANION=<a companion package folder, the one holding dualscreen/> (optional): installed whole as
+#     games/<title ID>/peanuts/<COMPANION_NAME, default its folder name>, e.g. Persona5Royal
+#   BUILD_ID=<the game's full build ID, hex> (optional): kept in game.env as PN_BUILD_ID, padded to 64 digits; the host
+#     otherwise passes only the first 16 bytes, and companion modules that match the whole ID refuse to start
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ID=$1; PACK=$2; NAME=$3; DUMPS=$4; KEYS=$5
@@ -36,5 +40,17 @@ tar -C "$STAGE" -cf - bin fonts keys peanuts.sh "games/$ID/game.env.new" | ssh "
 # the pack replaced whole (the Thor has no rsync)
 ssh "$THOR" "rm -rf '$DEST/games/$ID/pack' && mkdir -p '$DEST/games/$ID/pack'"
 tar -C "$PACK" -cf - . | ssh "$THOR" "cd '$DEST/games/$ID/pack' && tar -xf -"
+if [ -n "$COMPANION" ]; then
+  CN=${COMPANION_NAME:-$(basename "$COMPANION")}
+  [ -f "$COMPANION/dualscreen/manifest.json" ] || { echo "no dualscreen/manifest.json in $COMPANION" >&2; exit 2; }
+  ssh "$THOR" "rm -rf '$DEST/games/$ID/peanuts/$CN.new' && mkdir -p '$DEST/games/$ID/peanuts/$CN.new'"
+  tar -C "$COMPANION" -cf - . | ssh "$THOR" "cd '$DEST/games/$ID/peanuts' && tar -C '$CN.new' -xf - && rm -rf '$CN' && mv '$CN.new' '$CN'"
+fi
+if [ -n "$BUILD_ID" ]; then
+  B=$(printf '%s' "$BUILD_ID" | tr a-f A-F)
+  case $B in *[!0-9A-F]*|'') echo "BUILD_ID is not hex: $BUILD_ID" >&2; exit 2;; esac
+  while [ ${#B} -lt 64 ]; do B=${B}0; done
+  ssh "$THOR" "cd '$DEST/games/$ID' && sed -i '/^PN_BUILD_ID=/d' game.env && echo 'PN_BUILD_ID=$B' >> game.env"
+fi
 scp -q "$STAGE/$NAME.desktop" "$THOR:/storage/.local/share/applications/"
 echo "deployed $ID to $THOR:$DEST"
