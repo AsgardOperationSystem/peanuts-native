@@ -42,6 +42,12 @@ DUMPS=
 [ -f "$H/env.txt" ] && { set -a; . "$H/env.txt"; set +a; }
 [ -f "$G/game.env" ] && { set -a; . "$G/game.env"; set +a; }
 [ -n "$DUMPS" ] || { echo "peanuts: DUMPS= is not set in $G/game.env" >&2; exit 1; }
+# The profile's launch rows (engine frame-limit rows, FPSLocker writes and plans, dynamic-resolution floors, Unreal allocator rows), which the Android
+# launcher passes from the profile and the generic host does not read itself (asgard/profile_env.py); env.txt, game.env and Asgard's options win
+PROFILE_ENV=$(python3 "$D/profile_env.py" "$G/pack" 2>>"$H/logs/profile_env.log") || PROFILE_ENV=
+while IFS= read -r kv; do case $kv in DM_*=*) d "${kv%%=*}" "${kv#*=}" ;; esac; done <<EOF
+$PROFILE_ENV
+EOF
 # Asgard's per-game options (the entry's X-Asgard-Emulator=peanuts, PORT-2): each one set in the game's Settings > Emulator options >
 # Peanuts Native is exported as DM_<NAME> ("peanuts fps target" = DM_FPS_TARGET), over env.txt and game.env; unset ones keep those
 # files' values and the defaults below. The names are the image's catalogue's (es_features.cfg, "peanuts <name>").

@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 ID=0100F2C0115B6000
 mkdir -p "$T/pn/bin/$ID" "$T/pn/games/$ID/pack" "$T/stub"
-cp "$HERE/peanuts.sh" "$T/pn/"
+cp "$HERE/peanuts.sh" "$HERE/profile_env.py" "$T/pn/"
 printf '#!/bin/sh\nenv | sort\n' > "$T/pn/bin/$ID/peanuts-linux"; chmod +x "$T/pn/bin/$ID/peanuts-linux"
 : > "$T/pn/games/$ID/pack/pack.tsv"
 printf "DUMPS='/roms/a b.xci|/roms/u.nsp'\nDM_VK_STRETCH=1\nDM_RUMBLE=0\n" > "$T/pn/games/$ID/game.env"
@@ -46,6 +46,16 @@ out=$(run env -u ASGARD_GAME)
 echo "$out" | grep -qx 'DM_OPMODE=0' || fail "without Home the default is handheld (0)"
 echo "$out" | grep -qx 'DM_VK_STRETCH=1' || fail "without Home game.env stays"
 echo "$out" | grep -qx "PEANUTS_LIVE=$T/pn/peanuts.sh" || fail "PEANUTS_LIVE"
+
+# The profile's launch rows (profile_env.py): an engine frame-limit row reaches the host; a game.env line of the same name wins
+M=708bcaca873ea32bd82e00e83a1e26be
+printf 'build\tmain=%s\n' $M > "$T/pn/games/$ID/pack/pack.tsv"
+printf 'fps_lock\t%s\tvsyncs_i32\t0x2327b60/0x10/0x60/0x8/0xf14\t1\t0\tP5R present interval\nthermal_cap\t1\n' $M > "$T/pn/games/$ID/pack/game.tsv"
+printf 'DM_THERMAL_CAP=0\n' >> "$T/pn/games/$ID/game.env"
+sleep 1
+out=$(run env -u ASGARD_GAME)
+echo "$out" | grep -qx "DM_FPS_LOCK_ROWS=$M,vsyncs_i32,0x2327b60/0x10/0x60/0x8/0xf14,1,0,P5R present interval" || fail "the profile's frame-limit row: $(echo "$out" | grep FPS_LOCK)"
+echo "$out" | grep -qx 'DM_THERMAL_CAP=0' || fail "game.env must win over the profile's rows"
 
 # --live <pid>: the running game's options into its control file, from its own environment (a stand-in process in the game's folder)
 printf 'name\tx\nfps_target\t60\n' > "$T/pn/games/$ID/pack/game.tsv"
