@@ -49,6 +49,11 @@ fps_limit_max	120
 
 # PEANUTS: the HD resolution option (DM_P5R_HD, a community 1080p mod) is removed (owner 2026-11-26)
 
+# ASGARD: Persona 5 Royal 1.0.0, the base game without the update (main 708bcaca873ea32b), which the code plan below (1.0.2's main) does not reach: its present
+# interval, [main+0x2327b60] -> +0x10 -> +0x60 -> +0x8, field +0xf14 (int32, 1 = 60 fps, 2 = 30 fps), from ChanseyIsTheBest/NX-60FPS-RES-GFX-Cheats
+# titles/01005CA01580E000/cheats/708BCACA873EA32B.txt (1.0.2's chain from a global 0x30 lower). 60 fps on the AYN Thor (Asgard OS, 2026-12-09)
+fps_lock	708bcaca873ea32bd82e00e83a1e26be	vsyncs_i32	0x2327b60/0x10/0x60/0x8/0xf14	1	0	Persona 5 Royal present interval
+
 # Reviewed FPSLocker code plan: exact main build and expected bytes; no pack-file mutation.
 fpslocker_plan	d4b150b29a931cd381e2a30318fc299f	c0x0	-	0000221e
 fpslocker_plan	d4b150b29a931cd381e2a30318fc299f	c0x4	-	0009201e
