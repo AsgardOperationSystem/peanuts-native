@@ -1,3 +1,5 @@
+> **Archived on 2026-12-19.** This was Asgard OS's fork of igawa6/peanuts-native. Asgard OS moved off GitHub, and this copy no longer gets updates; the original is https://github.com/igawa6/peanuts-native.
+
 <h1 align="center">Peanuts Native</h1>
 
 <p align="center">
